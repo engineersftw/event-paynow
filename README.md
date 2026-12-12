@@ -440,3 +440,24 @@ npx wrangler deployments rollback
 ## License
 
 Private — not for redistribution.
+
+## Standalone PayNow POS
+
+The storefront POS lives in `pos/`. It uses its own Google OAuth client and PostgreSQL database.
+See the [POS deployment guide](pos/README.md) for the deployment checklist.
+Run `npm --prefix pos ci`, then `npm --prefix pos run build`. Set `DATABASE_URL`, `POS_ORIGIN`
+(for example, `http://localhost:3000`), `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in the server
+environment. Run `npm --prefix pos run migrate` before `npm --prefix pos start`.
+
+Register `<POS_ORIGIN>/auth/callback` as the Google OAuth redirect URI. Use an HTTPS origin
+in deployment and keep the OAuth secret and PostgreSQL connection string in the host's secret
+configuration. For deployment, ship the built `pos/dist/` directory, the `pos/migrations/`
+directory and the POS package manifest and lockfile. Install the locked production dependencies
+at the POS package root. Set `PORT` if the host assigns a port.
+
+To test locally, point `POS_TEST_DATABASE_URL` at a disposable PostgreSQL database whose user can
+create schemas. Run `npm --prefix pos exec -- playwright install chromium` once, then
+`npm --prefix pos test`. The test suite creates and removes isolated schemas and uses a mocked
+Google sign-in. Before rollout, sign in using a dedicated Google client and test store, generate
+a small test amount, and verify the payee and amount with a supported banking app. At the
+counter, use **Mark as received** after you see the credit in your banking app.
