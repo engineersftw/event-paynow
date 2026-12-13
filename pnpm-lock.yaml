@@ -181,6 +181,24 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+catalogs:
+  default:
+    '@types/node':
+      specifier: 22.20.5
+      version: 22.20.5
+    jsqr:
+      specifier: 1.4.0
+      version: 1.4.0
+    pngjs:
+      specifier: 7.0.0
+      version: 7.0.0
+    typescript:
+      specifier: 5.9.3
+      version: 5.9.3
+    vitest:
+      specifier: 5.1.0
+      version: 5.1.0
+
 overrides:
   minimatch: ^11.0.5
   esbuild: '>=0.25.12'
@@ -198,6 +216,9 @@ importers:
       '@event-paynow/paynow-qr':
         specifier: workspace:*
         version: link:../../libs/paynow-qr
+      drizzle-orm:
+        specifier: 0.45.4
+        version: 0.45.4(@cloudflare/workers-types@5.20261109.1)(@types/better-sqlite3@9.6.0)(@types/pg@8.23.1)(better-sqlite3@13.0.3)(pg@8.23.1)
       express:
         specifier: ^5.3.0
         version: 5.3.0(supports-color@10.2.2)
@@ -212,7 +233,7 @@ importers:
         specifier: ^5
         version: 5.0.6
       '@types/node':
-        specifier: ^22
+        specifier: 'catalog:'
         version: 22.20.5
       '@types/pg':
         specifier: ^8
@@ -220,24 +241,27 @@ importers:
       '@types/pngjs':
         specifier: ^6
         version: 6.0.5
+      drizzle-kit:
+        specifier: 0.31.11
+        version: 0.31.11
       esbuild:
         specifier: '>=0.25.12'
         version: 0.28.2
       jsqr:
-        specifier: ^1.4.0
+        specifier: 'catalog:'
         version: 1.4.0
       playwright:
         specifier: 1.65.0
         version: 1.65.0
       pngjs:
-        specifier: ^7
+        specifier: 'catalog:'
         version: 7.0.0
-      tsx:
-        specifier: ^4
-        version: 4.23.15
       typescript:
-        specifier: ^5
+        specifier: 'catalog:'
         version: 5.9.3
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.0(@types/node@22.20.5)(vite@8.3.6(@types/node@22.20.5)(esbuild@0.28.2)(tsx@4.23.15))
 
   apps/telegram-bots:
     dependencies:
@@ -264,7 +288,7 @@ importers:
         specifier: ^9.6.0
         version: 9.6.0
       '@types/node':
-        specifier: ^22.10.2
+        specifier: 'catalog:'
         version: 22.20.5
       better-sqlite3:
         specifier: ^13.0.3
@@ -276,22 +300,22 @@ importers:
         specifier: '>=0.25.12'
         version: 0.28.2
       jsqr:
-        specifier: ^1.4.0
+        specifier: 'catalog:'
         version: 1.4.0
       playwright:
         specifier: ^1.65.0
         version: 1.65.0
       pngjs:
-        specifier: ^7.0.0
+        specifier: 'catalog:'
         version: 7.0.0
       tsx:
         specifier: ^4.21.0
         version: 4.23.15
       typescript:
-        specifier: ^5.7.2
+        specifier: 'catalog:'
         version: 5.9.3
       vitest:
-        specifier: ^5.1.0
+        specifier: 'catalog:'
         version: 5.1.0(@types/node@22.20.5)(vite@8.3.6(@types/node@22.20.5)(esbuild@0.28.2)(tsx@4.23.15))
       wrangler:
         specifier: ^4.159.0
@@ -307,22 +331,22 @@ importers:
         version: 2.0.4
     devDependencies:
       '@types/node':
-        specifier: ^22.10.2
+        specifier: 'catalog:'
         version: 22.20.5
       '@types/qrcode':
         specifier: ^1.5.5
         version: 1.5.6
       jsqr:
-        specifier: ^1.4.0
+        specifier: 'catalog:'
         version: 1.4.0
       pngjs:
-        specifier: ^7.0.0
+        specifier: 'catalog:'
         version: 7.0.0
       typescript:
-        specifier: ^5.7.2
+        specifier: 'catalog:'
         version: 5.9.3
       vitest:
-        specifier: ^5.1.0
+        specifier: 'catalog:'
         version: 5.1.0(@types/node@22.20.5)(vite@8.3.6(@types/node@22.20.5)(esbuild@0.28.2)(tsx@4.23.15))
 
 packages:

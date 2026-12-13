@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
 import { chromium } from 'playwright';
+import { test } from 'vitest';
 import { PosRepository } from '../src/repository';
 import { testDatabase, testDatabaseUrl } from './database';
 import { httpApp } from './http';
 
-test('shopkeeper completes a sale in a mobile browser', { skip: !testDatabaseUrl }, async (t) => {
+test.skipIf(!testDatabaseUrl)('shopkeeper completes a sale in a mobile browser', async (t) => {
   const repository = new PosRepository(await testDatabase(t));
   const app = await httpApp(t, repository, '/mock-google');
   const browser = await chromium.launch();

@@ -4,7 +4,7 @@ The POS runs as a standalone Node.js 22+ web app. It needs a dedicated PostgreSQ
 
 ## 1. Prepare the database and domain
 
-- Create a PostgreSQL database for the POS and make it reachable from the Node host. Use the provider's TLS connection settings. The database role used for migrations needs permission to create tables and indexes in the target schema.
+- Create a PostgreSQL database for the POS and make it reachable from the Node host. Use the provider's TLS connection settings. The migration role needs `CREATE` on the dedicated database and permission to create objects in the target schema. Drizzle checks database-level `CREATE` even when that schema already exists. You can use a separate, less privileged role to run the server.
 - Pick the public hostname, such as `pos.example.com`, and connect it to the Node host. For a private host behind Cloudflare Tunnel, map the public hostname to the local HTTP service, such as `http://localhost:3000`. If Cloudflare proxies a public HTTPS origin, use Full (strict) with a valid origin certificate. Preserve the app's `Cache-Control: no-store` header for sign-in pages, checkout pages, and payment QR images. [Cloudflare Tunnel](https://developers.cloudflare.com/tunnel/get-started/) · [Full (strict)](https://developers.cloudflare.com/ssl/origin-configuration/ssl-modes/full-strict/) · [Cloudflare cache behavior](https://developers.cloudflare.com/cache/concepts/cache-responses/)
 
 ## 2. Configure Google sign-in
@@ -25,6 +25,8 @@ Keep the database connection string and OAuth client secret in the host's secret
 
 ## 4. Build, migrate, and start
 
+Generate new SQL migrations from the workspace root with `pnpm --filter paynow-pos db:generate` after changing the PostgreSQL schema in `apps/pos/src/schema.ts`. Review the generated SQL and commit it with the Drizzle metadata under `apps/pos/migrations/`. Keep references to POS tables schema-relative so the migration also works in isolated test schemas.
+
 Build from the workspace root. If your hosting configuration builds from a checkout path, use `apps/pos/` for the POS source. The POS build compiles the shared `@event-paynow/paynow-qr` package first.
 
 ```sh
@@ -40,7 +42,7 @@ node dist/migrate.js
 node dist/server.js
 ```
 
-Configure your host to run the migration command as a release step before starting the new version. Use `GET /healthz` as the HTTP health check. It checks that the server responds. The checkout smoke test below verifies database access and Google sign-in.
+Configure your host to run the migration command as a release step before starting the new version. An existing database that applied `001_initial.sql` is checked against that baseline and recorded in Drizzle's history. Its original history and data are retained. To roll back the server, keep the current migration command for any database already adopted by Drizzle. Use `GET /healthz` as the HTTP health check. It checks that the server responds. The checkout smoke test below verifies database access and Google sign-in.
 
 ## 5. Verify before using the POS at the counter
 
@@ -49,4 +51,17 @@ Configure your host to run the migration command as a release step before starti
 3. Scan it with a supported banking app and confirm the displayed recipient and amount. If you complete a test transfer, verify the credit in the receiving account before selecting **Mark as received**.
 4. Reload the POS and confirm the payment appears in recent payments with the expected status.
 
-For automated verification, set `POS_TEST_DATABASE_URL` to a disposable PostgreSQL database whose role can create schemas. From the repository root, run `pnpm --filter paynow-pos exec playwright install chromium` and then `pnpm --filter paynow-pos test`. The tests use isolated PostgreSQL schemas and mock Google sign-in.
+Use Node 24 for local tests to match CI. The server's production requirement is Node 22 or newer. Run the database-free unit tests from the workspace root:
+
+```sh
+pnpm --filter paynow-pos test --project unit
+```
+
+Set `POS_TEST_DATABASE_URL` to a disposable PostgreSQL database whose role can create schemas, then run the integration tests:
+
+```sh
+pnpm --filter paynow-pos exec playwright install chromium
+pnpm --filter paynow-pos test --project integration
+```
+
+The integration suite uses isolated PostgreSQL schemas and fake Google sign-in. GitHub Actions runs both projects in its POS job with a disposable PostgreSQL 16 service and Chromium.

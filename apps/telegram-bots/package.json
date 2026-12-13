@@ -26,16 +26,16 @@
     "@cloudflare/vitest-plugin": "^1.6.0",
     "@cloudflare/workers-types": "^5.20261107.1",
     "@types/better-sqlite3": "^9.6.0",
-    "@types/node": "^22.10.2",
+    "@types/node": "catalog:",
     "better-sqlite3": "^13.0.3",
     "drizzle-kit": "^0.31.11",
     "esbuild": "0.28.2",
-    "jsqr": "^1.4.0",
+    "jsqr": "catalog:",
     "playwright": "^1.65.0",
-    "pngjs": "^7.0.0",
+    "pngjs": "catalog:",
     "tsx": "^4.21.0",
-    "typescript": "^5.7.2",
-    "vitest": "^5.1.0",
+    "typescript": "catalog:",
+    "vitest": "catalog:",
     "wrangler": "^4.159.0"
   }
 }

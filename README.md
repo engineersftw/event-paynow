@@ -266,6 +266,8 @@ Preview deployments cannot sign in (the widget only works on the registered doma
 
 ## Development
 
+Update shared TypeScript, Vitest, Node types, and QR test dependency pins in the `catalog` section of `pnpm-workspace.yaml`. Refresh and commit `pnpm-lock.yaml` after changing a pin.
+
 Keep local Worker secrets in `apps/telegram-bots/.dev.vars`.
 
 ### Local development
@@ -276,6 +278,8 @@ pnpm run db:migrate:local  # Apply migrations locally
 ```
 
 ### Testing
+
+GitHub Actions runs the POS build, Vitest unit tests, and PostgreSQL and Chromium integration tests in a dedicated job. See the [POS test commands](apps/pos/README.md#5-verify-before-using-the-pos-at-the-counter) for local verification.
 
 ```bash
 pnpm test                    # Run all tests (both pools)
