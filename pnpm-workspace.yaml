@@ -1,0 +1,11 @@
+packages:
+  - pos
+
+overrides:
+  minimatch: ^11.0.5
+  esbuild: ">=0.25.12"
+
+allowBuilds:
+  "better-sqlite3@13.0.3": true
+  "esbuild@0.28.2": true
+  "workerd@1.20261109.1": true

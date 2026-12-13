@@ -1,4 +1,4 @@
-// Builds the explainer video: `npm run video`. Needs Playwright's Chromium and ffmpeg.
+// Builds the explainer video: `pnpm run video`. Needs Playwright's Chromium and ffmpeg.
 // Output goes to out/explainer/ (gitignored); frames are piped straight into ffmpeg, never written to disk.
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -20,7 +20,7 @@ const H = 1080;
 const captions = JSON.parse(await readFile(join(here, 'captions.json'), 'utf8'));
 const total = captions.scenes.at(-1).end;
 
-// Music: `npm run video -- --silent` skips it. The audio is never stored in Git: a slice of the
+// Music: `pnpm run video --silent` skips it. The audio is never stored in Git: a slice of the
 // remote CC0 track is fetched into the gitignored out/ folder and reused on later runs.
 const silent = process.argv.includes('--silent');
 const music = JSON.parse(await readFile(join(here, 'music.json'), 'utf8'));

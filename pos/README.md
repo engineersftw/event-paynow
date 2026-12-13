@@ -28,16 +28,16 @@ Keep the database connection string and OAuth client secret in the host's secret
 Build from the repository checkout so the build can resolve the shared PayNow QR code in `src/`. From the repository root, run:
 
 ```sh
-npm --prefix pos ci
-npm --prefix pos run build
+pnpm install --frozen-lockfile
+pnpm --filter paynow-pos build
+pnpm --filter paynow-pos pm deploy --prod /path/to/paynow-pos-release
 ```
 
-For an artifact-based deployment, ship `pos/dist/`, `pos/migrations/`, `pos/package.json`, and `pos/package-lock.json` together. From the deployed POS directory, with the environment set, run:
+Use the pnpm version pinned in the root package manifest. The deploy command creates a standalone directory with `dist/`, `migrations/`, the POS manifest and production dependencies. Copy that entire directory to the Node host. From inside it, with the environment set, run:
 
 ```sh
-npm ci --omit=dev
-npm run migrate
-npm start
+node dist/migrate.js
+node dist/server.js
 ```
 
 Configure your host to run the migration command as a release step before starting the new version. Use `GET /healthz` as the HTTP health check. It checks that the server responds. The checkout smoke test below verifies database access and Google sign-in.
@@ -49,4 +49,4 @@ Configure your host to run the migration command as a release step before starti
 3. Scan it with a supported banking app and confirm the displayed recipient and amount. If you complete a test transfer, verify the credit in the receiving account before selecting **Mark as received**.
 4. Reload the POS and confirm the payment appears in recent payments with the expected status.
 
-For automated verification, set `POS_TEST_DATABASE_URL` to a disposable PostgreSQL database whose role can create schemas. From the repository root, run `npm --prefix pos exec -- playwright install chromium` and then `npm --prefix pos test`. The tests use isolated PostgreSQL schemas and mock Google sign-in.
+For automated verification, set `POS_TEST_DATABASE_URL` to a disposable PostgreSQL database whose role can create schemas. From the repository root, run `pnpm --filter paynow-pos exec playwright install chromium` and then `pnpm --filter paynow-pos test`. The tests use isolated PostgreSQL schemas and mock Google sign-in.

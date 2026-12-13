@@ -57,34 +57,36 @@ Add the bot to your event's Telegram group (or chat with it directly) and use th
 
 1. Cloudflare account with Workers paid plan ($5/month)
 2. Telegram bot token from [@BotFather](https://t.me/BotFather)
-3. Node.js 22+ and npm
+3. Node.js 22+ and the pnpm version pinned in `package.json`
 
 ### 1. Clone and install
 
 ```bash
 git clone https://github.com/engineersftw/event-paynow.git
 cd event-paynow
-npm install
+pnpm install --frozen-lockfile
 ```
+
+Run workspace commands from the repository root. Use `pnpm run build` for the Worker and Pages type-checks and `pnpm --filter paynow-pos build` for the standalone POS.
 
 ### 2. Cloudflare setup
 
 ```bash
 # Authenticate with Cloudflare
-npx wrangler login
+pnpm exec wrangler login
 
 # Create D1 database
-npx wrangler d1 create paynow-db
+pnpm exec wrangler d1 create paynow-db
 # Note the database_id from output, update wrangler.toml
 
 # Apply database migrations
-npx wrangler d1 migrations apply paynow-db --remote
+pnpm exec wrangler d1 migrations apply paynow-db --remote
 
 # Set secrets
-npx wrangler secret put TELEGRAM_BOT_TOKEN
+pnpm exec wrangler secret put TELEGRAM_BOT_TOKEN
 # Paste your bot token when prompted
 
-npx wrangler secret put TELEGRAM_WEBHOOK_SECRET
+pnpm exec wrangler secret put TELEGRAM_WEBHOOK_SECRET
 # Paste a random hex string (e.g., openssl rand -hex 16)
 ```
 
@@ -111,7 +113,7 @@ Message [@BotFather](https://t.me/BotFather) in Telegram:
 ### 4. Deploy
 
 ```bash
-npm run deploy
+pnpm run deploy
 ```
 
 Later deploys happen automatically from `main` (see [Deployment](#deployment)); run this by hand only for the first deploy.
@@ -138,8 +140,8 @@ A QR-only bot served by the same Worker at `POST /webhook/simple`: in a private 
 ```bash
 # 1. BotFather: /newbot -> Simple_PayNow_Bot; commands: start - Make a PayNow QR, cancel - Stop, help - How it works
 # 2. Secrets (SIMPLE_BOT_USERNAME is a var in wrangler.toml), then redeploy the Worker
-npx wrangler secret put SIMPLE_BOT_TOKEN
-npx wrangler secret put SIMPLE_WEBHOOK_SECRET      # e.g. openssl rand -hex 16
+pnpm exec wrangler secret put SIMPLE_BOT_TOKEN
+pnpm exec wrangler secret put SIMPLE_WEBHOOK_SECRET      # e.g. openssl rand -hex 16
 # 3. Point the new bot at its own route
 curl -X POST "https://api.telegram.org/bot<SIMPLE_BOT_TOKEN>/setWebhook" \
   -H "Content-Type: application/json" \
@@ -161,9 +163,9 @@ A bill splitter served by the same Worker at `POST /webhook/split`. `/split_even
 ```bash
 # 1. BotFather: /newbot -> Split_PayNow_Bot; commands: split_even - Split a bill evenly and make a PayNow QR, split_custom - Split a bill with custom amounts, split_receipt - Split a bill from a receipt photo, cancel - Stop, help - How it works
 # 2. Secrets (SPLIT_BOT_USERNAME is a var in wrangler.toml), then redeploy the Worker
-npx wrangler queues create split-qr-sends            # once: the queue that posts each QR (the deploy workflow also creates it)
-npx wrangler secret put SPLIT_BOT_TOKEN
-npx wrangler secret put SPLIT_WEBHOOK_SECRET       # e.g. openssl rand -hex 16
+pnpm exec wrangler queues create split-qr-sends            # once: the queue that posts each QR (the deploy workflow also creates it)
+pnpm exec wrangler secret put SPLIT_BOT_TOKEN
+pnpm exec wrangler secret put SPLIT_WEBHOOK_SECRET       # e.g. openssl rand -hex 16
 # 2b. Optional Mini App for the claim organiser: BotFather /newapp for the Split bot, web app URL
 #     https://<worker>.<subdomain>.workers.dev/split-app, a short name and a 640x360 picture;
 #     then set SPLIT_APP_NAME = "<short name>" in wrangler.toml and redeploy
@@ -175,9 +177,9 @@ curl -X POST "https://api.telegram.org/bot<SPLIT_BOT_TOKEN>/setWebhook" \
 
 ## Explainer video
 
-`npm run video` renders a ~76 s, captioned, silent explainer video (Event Organizer chapter, then Attendee chapter) to `out/explainer/` (gitignored, so it is never committed): `explainer.mp4` (1920x1080 H.264), `poster.png`, `captions.srt` (upload it to YouTube for real captions) and `transcript.txt` (for the video description). It needs Playwright's Chromium and ffmpeg and takes about 80 seconds. The scenes are `scripts/explainer/scenes.html` and the caption text is `scripts/explainer/captions.json`; edit them and re-run when the bot changes. A test checks that every command named in the captions is in the bot's `/help` text. All names and the sample QR are fictional.
+`pnpm run video` renders a ~76 s, captioned, silent explainer video (Event Organizer chapter, then Attendee chapter) to `out/explainer/` (gitignored, so it is never committed): `explainer.mp4` (1920x1080 H.264), `poster.png`, `captions.srt` (upload it to YouTube for real captions) and `transcript.txt` (for the video description). It needs Playwright's Chromium and ffmpeg and takes about 80 seconds. The scenes are `scripts/explainer/scenes.html` and the caption text is `scripts/explainer/captions.json`; edit them and re-run when the bot changes. A test checks that every command named in the captions is in the bot's `/help` text. All names and the sample QR are fictional.
 
-The video has a quiet music bed (about -23 LUFS, 2 s fade in, 3 s fade out): a slice of "Calm Pill 1 - Still Habitat" by Alaeddin Hallak, published on the Internet Archive under the CC0 1.0 dedication. `scripts/explainer/music.json` records the title, creator, source page, file URL, licence URL and start offset; edit it to use another CC0 track. The audio is never committed: the script fetches just the needed slice into `out/explainer/.music-cache/` the first time (needs network access to archive.org). `npm run video -- --silent` builds without music; if the fetch fails the build stops with a message instead of writing a silent video. `transcript.txt` ends with a music credit line for the YouTube description.
+The video has a quiet music bed (about -23 LUFS, 2 s fade in, 3 s fade out): a slice of "Calm Pill 1 - Still Habitat" by Alaeddin Hallak, published on the Internet Archive under the CC0 1.0 dedication. `scripts/explainer/music.json` records the title, creator, source page, file URL, licence URL and start offset; edit it to use another CC0 track. The audio is never committed: the script fetches just the needed slice into `out/explainer/.music-cache/` the first time (needs network access to archive.org). `pnpm run video --silent` builds without music; if the fetch fails the build stops with a message instead of writing a silent video. `transcript.txt` ends with a music credit line for the YouTube description.
 
 ## Usage stats
 
@@ -186,15 +188,15 @@ Authorized users can send the hidden `/stats` command to Event PayNow Bot in a *
 Authorized users are a comma-separated list of Telegram user ids in a Worker secret (find an id by messaging a bot such as @userinfobot, or from the `from.id` in a webhook update):
 
 ```bash
-npx wrangler secret put STATS_USER_IDS      # e.g. 123456789, 987654321
-npx wrangler deploy                           # the new value is picked up on the next deploy
+pnpm exec wrangler secret put STATS_USER_IDS      # e.g. 123456789, 987654321
+pnpm exec wrangler deploy                           # the new value is picked up on the next deploy
 ```
 
 Not covered by `/stats`: landing page visits (turn on Cloudflare Web Analytics for the Pages project in the Cloudflare dashboard: no code, no cookies) and explainer video views (YouTube Studio).
 
 ## Social previews
 
-The landing page and every payment page (`/pay/<event>`) carry Open Graph and Twitter card tags in the server-rendered HTML (crawlers do not run scripts): title, description, canonical URL and an image, all built from the origin the page was requested on. A payment page's title is "Pay for <event name>" (HTML-escaped, shortened to 60 characters); an unknown or closed event, or a database error, falls back to generic wording. The private admin page has no preview tags. The image, `web/public/explainer-poster.jpg` (1280x720, about 60 KB), is the explainer video's title frame, also used as the thumbnail of the click-to-play card on the landing page. It is committed (not built by `npm run video`); to recreate it after rebuilding the video: The Split PayNow Bot has its own public page at `/split` (served by the same Pages Function; its own logo `web/public/split-logo.png` and preview image `web/public/split-preview.jpg`, made by `scripts/generate-split-preview.mjs`; the home page links to it). It needs the Pages variable `SPLIT_BOT_USERNAME` (set to `Split_PayNow_Bot` in `web/wrangler.toml`); without it `/split` answers 404 and the home page link is left out. The bot's own Telegram profile picture is set in BotFather (`/setuserpic`).
+The landing page and every payment page (`/pay/<event>`) carry Open Graph and Twitter card tags in the server-rendered HTML (crawlers do not run scripts): title, description, canonical URL and an image, all built from the origin the page was requested on. A payment page's title is "Pay for <event name>" (HTML-escaped, shortened to 60 characters); an unknown or closed event, or a database error, falls back to generic wording. The private admin page has no preview tags. The image, `web/public/explainer-poster.jpg` (1280x720, about 60 KB), is the explainer video's title frame, also used as the thumbnail of the click-to-play card on the landing page. It is committed (not built by `pnpm run video`); to recreate it after rebuilding the video: The Split PayNow Bot has its own public page at `/split` (served by the same Pages Function; its own logo `web/public/split-logo.png` and preview image `web/public/split-preview.jpg`, made by `scripts/generate-split-preview.mjs`; the home page links to it). It needs the Pages variable `SPLIT_BOT_USERNAME` (set to `Split_PayNow_Bot` in `web/wrangler.toml`); without it `/split` answers 404 and the home page link is left out. The bot's own Telegram profile picture is set in BotFather (`/setuserpic`).
 
 ```bash
 ffmpeg -i out/explainer/poster.png -vf scale=1280:720:flags=lanczos -pix_fmt yuvj420p -q:v 3 web/public/explainer-poster.jpg
@@ -212,7 +214,7 @@ type the payment reference instead, or skip the camera: search the attendee's na
 tap **Check-In** on their row. Payment QR captions and the payer page remind payers to keep their QR for
 check-in. QR decoding uses the browser's `BarcodeDetector` when available, else the vendored
 [jsQR](https://github.com/cozmo/jsQR) 1.4.0 (Apache-2.0) at `web/public/vendor/jsqr.js`, a minified build of
-`node_modules/jsqr/dist/jsQR.js` (`npx esbuild node_modules/jsqr/dist/jsQR.js --minify --outfile=web/public/vendor/jsqr.js`,
+`node_modules/jsqr/dist/jsQR.js` (`pnpm exec esbuild node_modules/jsqr/dist/jsQR.js --minify --outfile=web/public/vendor/jsqr.js`,
 then restore the banner comment) loaded only when Check-In is used.
 
 The event page also shows event-wide check-in statistics: **Checked in** and **Not checked in** (one box,
@@ -241,14 +243,14 @@ visitors get the QR on the page only. Nothing is posted to the event chat from t
 
 ```bash
 # 1. Create the Pages project, then set its secrets (D1 binding and BOT_USERNAME come from web/wrangler.toml)
-cd web && npx wrangler pages project create event-paynow-web --production-branch main
-npx wrangler pages secret put TELEGRAM_BOT_TOKEN --project-name event-paynow-web
-npx wrangler pages secret put SESSION_SECRET --project-name event-paynow-web   # e.g. openssl rand -hex 32
-cd .. && npm run web:deploy
+cd web && pnpm exec wrangler pages project create event-paynow-web --production-branch main
+pnpm exec wrangler pages secret put TELEGRAM_BOT_TOKEN --project-name event-paynow-web
+pnpm exec wrangler pages secret put SESSION_SECRET --project-name event-paynow-web   # e.g. openssl rand -hex 32
+cd .. && pnpm run web:deploy
 # 2. BotFather: /setdomain -> choose the bot -> event-paynow-web.pages.dev (the Login Widget needs this)
 # 3. Point the bot Worker at the page, then redeploy it
-npx wrangler secret put WEB_ADMIN_URL      # https://event-paynow-web.pages.dev
-npm run deploy
+pnpm exec wrangler secret put WEB_ADMIN_URL      # https://event-paynow-web.pages.dev
+pnpm run deploy
 ```
 
 **Optional Mini App.** The event page also opens inside Telegram as a Mini App that signs the admin in from Telegram's
@@ -264,33 +266,33 @@ Preview deployments cannot sign in (the widget only works on the registered doma
 ### Local development
 
 ```bash
-npm run dev          # Start wrangler dev server
-npm run db:migrate:local  # Apply migrations locally
+pnpm run dev          # Start wrangler dev server
+pnpm run db:migrate:local  # Apply migrations locally
 ```
 
 ### Testing
 
 ```bash
-npm test                    # Run all tests (both pools)
-npx vitest run --project node      # Node pool only
-npx vitest run --project workers   # Workers pool only
-npm run test:watch             # Watch mode
+pnpm test                    # Run all tests (both pools)
+pnpm exec vitest run --project node      # Node pool only
+pnpm exec vitest run --project workers   # Workers pool only
+pnpm run test:watch             # Watch mode
 ```
 
 ### Linting & formatting
 
 ```bash
-npm run check        # Biome lint + format + import verification
-npm run check:fix    # Auto-fix safe issues
-npm run build        # TypeScript type-check
+pnpm run check        # Biome lint + format + import verification
+pnpm run check:fix    # Auto-fix safe issues
+pnpm run build        # TypeScript type-check
 ```
 
 ### Database
 
 ```bash
-npm run db:generate  # Generate migration from schema changes
-npm run db:migrate:local  # Apply migrations locally
-npx wrangler d1 migrations apply paynow-db --remote  # Apply to production
+pnpm run db:generate  # Generate migration from schema changes
+pnpm run db:migrate:local  # Apply migrations locally
+pnpm exec wrangler d1 migrations apply paynow-db --remote  # Apply to production
 ```
 
 The migration history is one baseline, `drizzle/0000_initial_schema.sql`, plus any later migrations numbered from `0001`. Never rename the baseline: D1 records applied migrations by file name, so a renamed file would be run again on the live database. The status CHECK constraints exist only in the SQL (not in `src/db/schema.ts`), so a hand-written table rebuild must repeat them.
@@ -392,9 +394,9 @@ Two vitest pools:
 2. **Workers pool** (`test/workers/`): Worker-runtime integration (D1, DO, webhook, integration)
 
 ```bash
-npm test                    # Run all tests
-npx vitest run --project node      # Node only
-npx vitest run --project workers   # Workers only
+pnpm test                    # Run all tests
+pnpm exec vitest run --project node      # Node only
+pnpm exec vitest run --project workers   # Workers only
 ```
 
 ## Deployment
@@ -415,15 +417,15 @@ compatible (the old code keeps serving until the deploy finishes).
 Manual deploys (from `main` only):
 
 ```bash
-npm run deploy          # Worker
-npm run web:deploy      # Pages
-npx wrangler tail event-paynow  # Tail logs
+pnpm run deploy          # Worker
+pnpm run web:deploy      # Pages
+pnpm exec wrangler tail event-paynow  # Tail logs
 ```
 
 ### Rollback
 
 ```bash
-npx wrangler deployments rollback
+pnpm exec wrangler deployments rollback
 ```
 
 ## Security
@@ -445,19 +447,5 @@ Private — not for redistribution.
 
 The storefront POS lives in `pos/`. It uses its own Google OAuth client and PostgreSQL database.
 See the [POS deployment guide](pos/README.md) for the deployment checklist.
-Run `npm --prefix pos ci`, then `npm --prefix pos run build`. Set `DATABASE_URL`, `POS_ORIGIN`
-(for example, `http://localhost:3000`), `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in the server
-environment. Run `npm --prefix pos run migrate` before `npm --prefix pos start`.
-
-Register `<POS_ORIGIN>/auth/callback` as the Google OAuth redirect URI. Use an HTTPS origin
-in deployment and keep the OAuth secret and PostgreSQL connection string in the host's secret
-configuration. For deployment, ship the built `pos/dist/` directory, the `pos/migrations/`
-directory and the POS package manifest and lockfile. Install the locked production dependencies
-at the POS package root. Set `PORT` if the host assigns a port.
-
-To test locally, point `POS_TEST_DATABASE_URL` at a disposable PostgreSQL database whose user can
-create schemas. Run `npm --prefix pos exec -- playwright install chromium` once, then
-`npm --prefix pos test`. The test suite creates and removes isolated schemas and uses a mocked
-Google sign-in. Before rollout, sign in using a dedicated Google client and test store, generate
-a small test amount, and verify the payee and amount with a supported banking app. At the
-counter, use **Mark as received** after you see the credit in your banking app.
+Build the POS with `pnpm --filter paynow-pos build`. The deployment guide covers packaging,
+the runtime environment, migrations, and the live Google sign-in and PayNow QR checks.

@@ -11,7 +11,7 @@ own unique user ids/refs (see `test/workers/repository.test.ts` factories).
 ## 1. Node pool — runtime-agnostic core
 
 ```bash
-npx vitest run --project node
+pnpm exec vitest run --project node
 ```
 
 Covers: SGQR TLV/CRC16, proxy validation, cents parsing, `ref` generation, QR rendering (including the
@@ -26,7 +26,7 @@ Handler tests that need to see which lines are drawn on a QR image wrap the real
 ## 2. Workers pool — Worker-runtime integration
 
 ```bash
-npx vitest run --project workers
+pnpm exec vitest run --project workers
 ```
 
 Covers: D1 repository layer, compare-and-set races (Received vs Void, Sent vs Cancel, concurrent
@@ -45,7 +45,7 @@ For code that calls the Telegram Bot API directly (the web admin chat-admin chec
 `fetch` instead of mocking globals.
 
 CI runs both pools on every PR and push to `main` (`.github/workflows/ci.yml`), alongside type-check
-(`npm run build`, which also checks `web/`) and Biome. A merge to `main` then deploys through
+(`pnpm run build`, which also checks `web/`) and Biome. A merge to `main` then deploys through
 `.github/workflows/deploy.yml`; tests are not re-run there, so branch protection must keep the CI checks required.
 
 Avoid tight wall-clock assertions: the render-time test in `qr-render-isolate.test.ts` uses a generous
@@ -54,8 +54,8 @@ bound because a 100 ms limit flaked on loaded CI runners.
 Both pools together:
 
 ```bash
-npm test          # runs all pools
-npm run test:watch  # watch mode
+pnpm test          # runs all pools
+pnpm run test:watch  # watch mode
 ```
 
 ## Signed webhook journeys in CI
@@ -63,7 +63,7 @@ npm run test:watch  # watch mode
 Run the Simple, Event and Split journeys with:
 
 ```bash
-npx vitest run --project workers test/workers/webhook-journeys.test.ts
+pnpm exec vitest run --project workers test/workers/webhook-journeys.test.ts
 ```
 
 These tests send Telegram-shaped requests through the real Worker router using dummy webhook
@@ -84,7 +84,7 @@ Replay recorded Telegram update JSON directly against the local Worker (the webh
 
 ```bash
 # Start dev server
-npm run dev
+pnpm run dev
 
 # Replay an update with the secret header
 curl -X POST http://localhost:8787/webhook \
@@ -104,7 +104,7 @@ For end-to-end Telegram flows (photo upload, callback buttons):
 
 ```bash
 # 1. Start a cloudflared tunnel to wrangler dev
-npx cloudflared tunnel --url http://localhost:8787
+pnpm dlx cloudflared tunnel --url http://localhost:8787
 
 # 2. Note the tunnel URL (e.g. https://xxx.trycloudflare.com)
 # 3. Set the webhook:
@@ -116,7 +116,7 @@ curl "https://api.telegram.org/bot<TOKEN>/setWebhook?url=https://xxx.trycloudfla
 ## Web admin page (Pages) locally
 
 ```bash
-npm run web:dev   # wrangler pages dev with the paynow_db binding
+pnpm run web:dev   # wrangler pages dev with the paynow_db binding
 ```
 
 The Telegram Login Widget only works on the domain registered with BotFather, so sign-in cannot be tried

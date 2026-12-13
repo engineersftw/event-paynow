@@ -1,9 +1,9 @@
 name: Deploy
 
 # Deploys from main only, and only the part whose files changed:
-#   Worker -> src/ (except src/web/), wrangler.toml, package*.json, tsconfig.json
-#   Pages  -> web/, src/{web,db,sgqr,payments,access}/, src/commands/payer-label.ts, package*.json,
-#             tsconfig.json   (everything the Pages Function bundles; check with esbuild --metafile)
+#   Shared -> package.json, pnpm-lock.yaml, pnpm-workspace.yaml, tsconfig.json
+#   Worker -> src/ (except src/web/), wrangler.toml, shared files
+#   Pages  -> web/, src/{web,db,sgqr,payments,access}/, src/commands/payer-label.ts, shared files
 #   Migrate -> anything under drizzle/ (runs first; Worker and Pages wait for it, and are skipped
 #              if it fails)
 # Run it by hand (Actions -> Deploy -> Run workflow) to deploy both and apply pending migrations.
@@ -53,12 +53,12 @@ jobs:
           else
             echo "migrate=false" >> "$GITHUB_OUTPUT"
           fi
-          if echo "$files" | grep -Ev '^src/web/' | grep -Eq '^(src/|wrangler\.toml$|package(-lock)?\.json$|tsconfig\.json$)'; then
+          if echo "$files" | grep -Ev '^src/web/' | grep -Eq '^(src/|wrangler\.toml$|package\.json$|pnpm-(lock|workspace)\.yaml$|tsconfig\.json$)'; then
             echo "worker=true" >> "$GITHUB_OUTPUT"
           else
             echo "worker=false" >> "$GITHUB_OUTPUT"
           fi
-          if echo "$files" | grep -Eq '^(web/|src/(web|db|sgqr|payments|access)/|src/commands/payer-label\.ts$|package(-lock)?\.json$|tsconfig\.json$)'; then
+          if echo "$files" | grep -Eq '^(web/|src/(web|db|sgqr|payments|access)/|src/commands/payer-label\.ts$|package\.json$|pnpm-(lock|workspace)\.yaml$|tsconfig\.json$)'; then
             echo "pages=true" >> "$GITHUB_OUTPUT"
           else
             echo "pages=false" >> "$GITHUB_OUTPUT"
@@ -72,13 +72,14 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v5
         with:
           node-version: 24
-          cache: npm
-      - run: npm ci
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
       # Wrangler tracks applied migrations in D1 (d1_migrations), so re-runs skip them
-      - run: npx wrangler d1 migrations apply paynow-db --remote
+      - run: pnpm exec wrangler d1 migrations apply paynow-db --remote
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -92,17 +93,18 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v5
         with:
           node-version: 24
-          cache: npm
-      - run: npm ci
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
       # The Split bot's QR queue must exist before a deploy that consumes it; "already exists" is fine
-      - run: npx wrangler queues create split-qr-sends || npx wrangler queues info split-qr-sends
+      - run: pnpm exec wrangler queues create split-qr-sends || pnpm exec wrangler queues info split-qr-sends
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-      - run: npx wrangler deploy
+      - run: pnpm exec wrangler deploy
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -115,12 +117,13 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v5
         with:
           node-version: 24
-          cache: npm
-      - run: npm ci
-      - run: npx wrangler pages deploy public --project-name event-paynow-web --branch main
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec wrangler pages deploy public --project-name event-paynow-web --branch main
         working-directory: web
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

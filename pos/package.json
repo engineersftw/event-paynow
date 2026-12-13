@@ -29,5 +29,9 @@
     "pngjs": "^7",
     "tsx": "^4",
     "typescript": "^5"
-  }
+  },
+  "files": [
+    "dist",
+    "migrations"
+  ]
 }

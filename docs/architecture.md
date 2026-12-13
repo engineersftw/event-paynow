@@ -492,7 +492,7 @@ Handler renders the payback QR (payer as payee proxy) and sends it with ✓ Sent
 
 1. Cloudflare account with Workers paid plan ($5/month)
 2. Telegram bot token from @BotFather
-3. Wrangler CLI installed (`npm install -g wrangler`)
+3. Workspace dependencies installed (`pnpm install --frozen-lockfile`)
 
 ### Initial Setup
 
@@ -532,8 +532,8 @@ Pushes to `main` deploy automatically through `.github/workflows/deploy.yml`, wh
 It needs the repo secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`, can be run by hand to deploy both, and runs `wrangler d1 migrations apply paynow-db --remote` first when `drizzle/` changed (the Worker and Pages deploys wait for it and are skipped if it fails, so migrations must be backward compatible). Manual deploys from `main`:
 
 ```bash
-npm run deploy        # Worker
-npm run web:deploy    # Pages
+pnpm run deploy        # Worker
+pnpm run web:deploy    # Pages
 wrangler deployments rollback   # roll the Worker back
 ```
 
@@ -583,16 +583,16 @@ See `docs/testing.md` for details.
 
 ```bash
 # Run all tests
-npm test
+pnpm test
 
 # Run Node pool only
-npx vitest run --project node
+pnpm exec vitest run --project node
 
 # Run Workers pool only
-npx vitest run --project workers
+pnpm exec vitest run --project workers
 
 # Watch mode
-npm run test:watch
+pnpm run test:watch
 ```
 
 ## Security Considerations
@@ -684,7 +684,7 @@ wrangler tail --format pretty
 - Web admin page on Cloudflare Pages with Telegram sign-in: payments list plus payback create/QR/sent/cancel
 - D1 migrations (including table rebuilds), live deployment on Cloudflare Workers and Pages
 - GitHub Actions CI with branch protection, and path-filtered deploys from `main`
-- Node and Workers test pools (run `npm test` for the current count)
+- Node and Workers test pools (run `pnpm test` for the current count)
 
 ### Future Enhancements
 

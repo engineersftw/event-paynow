@@ -10,7 +10,7 @@ here, so this file is the single source.
    code it calls and is called by, not only the changed lines.
 2. If the change has an OpenSpec folder (`openspec/changes/<name>/`), read its proposal, specs and
    tasks, and check the code does what the specs say.
-3. Run `npm run build`, `npm run check` and `npm test` when you can, and report the result.
+3. Run `pnpm run build`, `pnpm run check` and `pnpm test` when you can, and report the result.
 4. Do not edit files. Report findings only.
 
 ## What to report

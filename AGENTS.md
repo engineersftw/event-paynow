@@ -21,7 +21,7 @@ See `docs/architecture.md` for full details. Key components:
 
 - `src/worker.ts` — Fetch handler, routing
 - `src/bot.ts` — grammY bot factory, webhook handler
-- `scripts/explainer/` — `npm run video` renders the explainer video into the gitignored `out/explainer/` (scenes page + `captions.json`; frames piped to ffmpeg; Playwright + ffmpeg required, run by hand, never in CI; the CC0 music slice is described in `music.json`, fetched into `out/` and mixed in, `--silent` skips it)
+- `scripts/explainer/` — `pnpm run video` renders the explainer video into the gitignored `out/explainer/` (scenes page + `captions.json`; frames piped to ffmpeg; Playwright + ffmpeg required, run by hand, never in CI; the CC0 music slice is described in `music.json`, fetched into `out/` and mixed in, `--silent` skips it)
 - `src/commands/stats-handler.ts` + `src/db/usage-repository.ts` — the hidden `/stats` command (private chats, Telegram ids listed in the `STATS_USER_IDS` secret; silent for everyone else) and its read-only usage queries
 - `src/commands/closed-request.ts` — what the Simple and Event bots say when someone taps a button of a conversation that is no longer open (`closedRequestTap`: a popup that stays until dismissed, `closedRequestText` naming the command and `DEFAULT_IDLE_MINUTES` from `src/worker/conversation-do.ts`, and the buttons removed from the tapped message; the Event bot's `/init`, `/end_event` and `/edit_event` keep replacing the message text and also answer the popup) and the two hints for typed text with no conversation open; the Split bot has its own inline copy; buttons that read stored data (the payments list, payment actions) have no expiry and are untouched
 - `src/simple-bot.ts` + `src/commands/simple-handler.ts` — Simple_PayNow_Bot (QR-only; stores no payee, amount, description or identity, only anonymous daily counts in `usage_counters` via `src/db/usage-repository.ts`), `POST /webhook/simple` with `SIMPLE_BOT_TOKEN` / `SIMPLE_WEBHOOK_SECRET` (secrets) and `SIMPLE_BOT_USERNAME` (var); its DO key is `simple-<id>`, flow `simple`; private chats only; ends in a Confirm / Cancel summary before the QR; the route is 404 until configured
@@ -37,20 +37,22 @@ See `docs/architecture.md` for full details. Key components:
 
 ## Development Commands
 
+Install from the root with `pnpm install --frozen-lockfile` using the version pinned in `package.json`.
+
 ```bash
-npm run build          # TypeScript type-check (tsc --noEmit)
-npm run lint           # Biome lint (no writes)
-npm run format         # Biome format --write
-npm run check          # Biome lint + format + import-organize verification
-npm run check:fix      # Biome check --write (safe autofixes; add --unsafe manually if needed)
-npm test               # Run all vitest tests (both pools)
-npx vitest run --project node      # Node-pool tests only
-npx vitest run --project workers   # Workers-pool tests only
-npm run dev            # wrangler dev (local Worker)
-npm run deploy         # wrangler deploy (production)
-npm run web:dev        # Pages dev server for the web admin page (web/)
-npm run web:deploy     # Pages deploy (normally done by GitHub Actions from main)
-npm run db:generate    # drizzle-kit generate (create SQL migrations)
+pnpm run build          # TypeScript type-check (tsc --noEmit)
+pnpm run lint           # Biome lint (no writes)
+pnpm run format         # Biome format --write
+pnpm run check          # Biome lint + format + import-organize verification
+pnpm run check:fix      # Biome check --write (safe autofixes; add --unsafe manually if needed)
+pnpm test               # Run all vitest tests (both pools)
+pnpm exec vitest run --project node      # Node-pool tests only
+pnpm exec vitest run --project workers   # Workers-pool tests only
+pnpm run dev            # wrangler dev (local Worker)
+pnpm run deploy         # wrangler deploy (production)
+pnpm run web:dev        # Pages dev server for the web admin page (web/)
+pnpm run web:deploy     # Pages deploy (normally done by GitHub Actions from main)
+pnpm run db:generate    # drizzle-kit generate (create SQL migrations)
 ```
 
 ## Testing Strategy
@@ -164,17 +166,17 @@ This project uses OpenSpec for change management. All changes are archived:
 6. **Inline-button UX pattern** — Confirm/cancel steps use `InlineKeyboard` with callback data instead of text input. Outcomes update the original message in place via `editMessageText` (no extra chat bubbles). Payment QR photos carry ✓ Received / ✖ Void (no Payback — paybacks need a received payment); payback QR photos carry ✓ Sent / ✖ Cancel. Received, Void, Sent and Cancel replace the photo with a text status line.
 7. **Payback bounds count pending + sent** — `SUM(paybacks)` excluding `cancelled`, inside a single D1 batch via compare-and-set guarded INSERT. Cancelling a pending payback releases its amount.
 8. **Biome for lint + format** — Single quotes, 2-space indent, 100-col line width, semicolons, es5 trailing commas.
-9. **npm audit: 0 vulnerabilities** — zod 4.6.7, drizzle-orm 0.45.4, vitest 5.1, wrangler 4.159, drizzle-kit 0.31, eslint 10; overrides force minimatch ≥11 and esbuild ≥0.25.
+9. **Dependency overrides** — zod 4.6.7, drizzle-orm 0.45.4, vitest 5.1, wrangler 4.159, drizzle-kit 0.31, eslint 10; overrides force minimatch ≥11 and esbuild ≥0.25.
 10. **D1 binding: `paynow_db`** — renamed from `DB`; `migrations_dir = "drizzle"` in wrangler.toml.
 11. **GitHub Actions CI** — Two jobs (checks + tests) on PRs and main pushes; branch protection on main (2 required checks, linear history, enforce admins).
-12. **Deploys run from GitHub Actions on main** — `.github/workflows/deploy.yml` diffs the push and deploys the Worker (`src/` except `src/web/`, `wrangler.toml`, `package*.json`, `tsconfig.json`) and/or Pages (`web/`, `src/{web,db,sgqr,payments,access}/`, `src/commands/payer-label.ts`, `package*.json`, `tsconfig.json` — everything the Pages Function bundles; when the Function starts importing a new `src/` folder, add it to the filter) only when their files changed; run it manually to deploy both. Needs repo secrets `CLOUDFLARE_API_TOKEN` + `CLOUDFLARE_ACCOUNT_ID`. A `migrate` job runs `wrangler d1 migrations apply paynow-db --remote` when `drizzle/` changed, before the Worker and Pages deploys (they are skipped if it fails), so migrations must be backward compatible. `npm run deploy` / `web:deploy` remain for manual use from main.
+12. **Deploys run from GitHub Actions on main** — `.github/workflows/deploy.yml` diffs the push and deploys the Worker (`src/` except `src/web/`, `wrangler.toml`, `package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `tsconfig.json`) and/or Pages (`web/`, `src/{web,db,sgqr,payments,access}/`, `src/commands/payer-label.ts`, `package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `tsconfig.json` — everything the Pages Function bundles; when the Function starts importing a new `src/` folder, add it to the filter) only when their files changed; run it manually to deploy both. Needs repo secrets `CLOUDFLARE_API_TOKEN` + `CLOUDFLARE_ACCOUNT_ID`. A `migrate` job runs `wrangler d1 migrations apply paynow-db --remote` when `drizzle/` changed, before the Worker and Pages deploys (they are skipped if it fails), so migrations must be backward compatible. `pnpm run deploy` / `web:deploy` remain for manual use from main.
 
 ## Conventions
 
 - **Biome for lint + format** — single quotes, 2-space indent, 100-col line width,
   semicolons, es5 trailing commas; `style/noNonNullAssertion` off (the `ctx.chat!` /
   `calls[0]!` pattern is deliberate under strict + `noUncheckedIndexedAccess`);
-  `noExplicitAny` off in `test/**` (mock casts). Run `npm run check` before committing.
+  `noExplicitAny` off in `test/**` (mock casts). Run `pnpm run check` before committing.
 - **Keep README.md current** — update it in the same change when something significant changes: bot commands or user-facing features, setup/deploy steps, environment variables or secrets, workflows (CI/deploy), or the project structure. Also refresh the `/help` text, the BotFather command list and the specs count it mentions.
 - **Strict TypeScript** — `strict: true`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`
 - **ESM modules** — `"type": "module"` in package.json
@@ -334,7 +336,7 @@ the QR comes from `GET .../payments/:ref/qr` and is also posted to the event's c
 (`src/web/telegram.ts`, direct `sendPhoto` with the bot token, `posted: false` on failure — the payment is kept),
 and pending payments are settled with `POST .../payments/:ref/received|void` (pending-only CAS, so web and
 Telegram taps have one winner; the chat message keeps stale buttons, which the bot already answers).
-Type-checked by `tsc -p web` (part of `npm run build`).
+Type-checked by `tsc -p web` (part of `pnpm run build`).
 Pages secrets: `TELEGRAM_BOT_TOKEN`, `SESSION_SECRET`; the Login Widget needs BotFather `/setdomain`.
 
 ## Command Handlers
