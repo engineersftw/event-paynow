@@ -8,7 +8,7 @@
 
 ## 2. CI and Cloudflare deployment
 
-- [ ] 2.1 Convert the existing CI jobs to use the pinned pnpm release, pnpm cache and frozen workspace install. Keep their check names and add the POS build to the existing build job. Verify CI passes on a pull request.
+- [x] 2.1 Convert the existing CI jobs to use the pinned pnpm release, pnpm cache and frozen workspace install. Keep their check names and add the POS build to the existing build job. Verify CI passes on a pull request.
 - [x] 2.2 Convert the D1 migration, Worker, and Pages jobs to use locked Wrangler commands and update the deploy filters for the workspace lockfile and settings. Verify the change detector with lockfile-only, Worker-only, Pages-only, POS-only and D1 migration changes. Exercise local migration and build the Worker and Pages artifacts without publishing.
 
 ## 3. POS release artifact
