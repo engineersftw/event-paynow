@@ -11,8 +11,8 @@ import { renderQrPngBuffer } from '@event-paynow/paynow-qr/node';
 import { chromium } from 'playwright';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const root = join(here, '..', '..');
-const OUT = join(root, 'out', 'explainer');
+const appRoot = join(here, '..', '..');
+const OUT = join(appRoot, '..', '..', 'out', 'explainer');
 const FPS = 30;
 const W = 1920;
 const H = 1080;
@@ -81,7 +81,7 @@ const payload = buildPayNowPayload({
   description: 'Team Dinner',
 });
 const qr = await renderQrPngBuffer(payload);
-const logo = await readFile(join(root, 'web', 'public', 'logo.png'));
+const logo = await readFile(join(appRoot, 'web', 'public', 'logo.png'));
 const files = {
   '/': ['text/html', await readFile(join(here, 'scenes.html'))],
   '/captions.json': ['application/json', await readFile(join(here, 'captions.json'))],

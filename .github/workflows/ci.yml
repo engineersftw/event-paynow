@@ -39,5 +39,5 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm run qr:build
-      - run: pnpm exec vitest run --project node
-      - run: pnpm exec vitest run --project workers
+      - run: pnpm --filter @event-paynow/telegram-bots exec vitest run --project node
+      - run: pnpm --filter @event-paynow/telegram-bots exec vitest run --project workers

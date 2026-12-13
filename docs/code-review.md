@@ -1,5 +1,7 @@
 # Code review checklist
 
+Bot source and test paths in this guide are relative to `apps/telegram-bots/`.
+
 Instructions for any reviewer of a change to event-paynow: a person, or an AI agent of any kind
 (Claude Code, Codex, Cursor, Copilot, Gemini CLI and others). Tool-specific wrappers only point
 here, so this file is the single source.
@@ -40,7 +42,7 @@ in one line and list what you checked.
 - **Web pages:** user-typed text is written with `textContent`, never `innerHTML`; POST routes keep
   the same-origin JSON check; event data needs the session (cookie or bearer) and the live
   chat-admin check; CSV cells that start like a formula are neutralised.
-- **Pages bundle:** code under `src/web/` imports only from `src/{web,db,sgqr,payments,access}`
+- **Pages bundle:** code under `src/web/` imports only from `src/{web,db,payments,access}`
   and `src/commands/payer-label.ts`; a new import needs the deploy filter in
   `.github/workflows/deploy.yml` updated. `src/split-app/` never imports from `src/web/`.
 - **Telegram:** callback data stays under 64 bytes; button taps check the conversation step and

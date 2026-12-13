@@ -14,7 +14,7 @@ bindings = [{ name = "CHAT_SESSION", class_name = "ChatSessionDO" }]
 
 # Workers AI, used to read receipt photos. Remote only: local runs and tests use a fake reader.
 # Split_PayNow_Bot posts each QR from this queue (one message per QR, retried on errors).
-# Create it once: npx wrangler queues create split-qr-sends
+# Create it once: pnpm exec wrangler queues create split-qr-sends
 [[queues.producers]]
 queue = "split-qr-sends"
 binding = "SPLIT_QR_QUEUE"

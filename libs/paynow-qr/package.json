@@ -28,6 +28,7 @@
     "@types/qrcode": "^1.5.5",
     "pngjs": "^7.0.0",
     "typescript": "^5.7.2",
-    "jsqr": "^1.4.0"
+    "jsqr": "^1.4.0",
+    "vitest": "^5.1.0"
   }
 }

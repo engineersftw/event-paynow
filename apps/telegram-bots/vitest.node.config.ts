@@ -3,7 +3,8 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig({
   test: {
     name: 'node',
-    include: ['test/node/**/*.test.ts', 'libs/paynow-qr/test/**/*.test.ts'],
+    dir: '../..',
+    include: ['apps/telegram-bots/test/node/**/*.test.ts', 'libs/paynow-qr/test/**/*.test.ts'],
     environment: 'node',
   },
 });

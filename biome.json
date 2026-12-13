@@ -7,7 +7,7 @@
   },
   "files": {
     "ignoreUnknown": true,
-    "includes": ["**", "!web/public/vendor"]
+    "includes": ["**", "!apps/telegram-bots/web/public/vendor"]
   },
   "formatter": {
     "enabled": true,
@@ -48,7 +48,7 @@
       "assist": { "enabled": false }
     },
     {
-      "includes": ["test/**"],
+      "includes": ["apps/telegram-bots/test/**"],
       "linter": {
         "rules": {
           "suspicious": {

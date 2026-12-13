@@ -1,5 +1,7 @@
 # Architecture
 
+The Worker and Pages project live in `apps/telegram-bots/`. Paths to their source, tests, and migrations in this document are relative to that folder.
+
 ## System Overview
 
 ```
@@ -496,20 +498,20 @@ Handler renders the payback QR (payer as payee proxy) and sends it with ✓ Sent
 
 ```bash
 # 1. Authenticate with Cloudflare
-wrangler login
+pnpm --dir apps/telegram-bots exec wrangler login
 
 # 2. Create D1 database
-wrangler d1 create paynow-db
+pnpm --dir apps/telegram-bots exec wrangler d1 create paynow-db
 # Note the database_id from output
 
 # 3. Update wrangler.toml with database_id
 # Edit line: database_id = "<your-database-id>"
 
 # 4. Apply database migrations
-wrangler d1 migrations apply paynow-db
+pnpm --dir apps/telegram-bots exec wrangler d1 migrations apply paynow-db
 
 # 5. Set bot token as secret
-wrangler secret put TELEGRAM_BOT_TOKEN
+pnpm --dir apps/telegram-bots exec wrangler secret put TELEGRAM_BOT_TOKEN
 # Paste your bot token when prompted
 
 # 6. Deploy worker
@@ -532,7 +534,7 @@ It needs the repo secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`, ca
 ```bash
 pnpm run deploy        # Worker
 pnpm run web:deploy    # Pages
-wrangler deployments rollback   # roll the Worker back
+pnpm --dir apps/telegram-bots exec wrangler deployments rollback   # roll the Worker back
 ```
 
 ### Environment Variables
@@ -651,10 +653,10 @@ pnpm run test:watch
 
 ```bash
 # Tail logs in real-time
-wrangler tail
+pnpm --dir apps/telegram-bots exec wrangler tail
 
 # Filter by specific request
-wrangler tail --format pretty
+pnpm --dir apps/telegram-bots exec wrangler tail --format pretty
 ```
 
 ### Metrics

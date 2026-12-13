@@ -2,9 +2,9 @@ name: Deploy
 
 # Deploys from main only, and only the part whose files changed:
 #   Shared -> libs/paynow-qr/, package.json, pnpm-lock.yaml, pnpm-workspace.yaml, tsconfig.json
-#   Worker -> src/ (except src/web/), wrangler.toml, shared files
-#   Pages  -> web/, src/{web,db,payments,access}/, src/commands/payer-label.ts, shared files
-#   Migrate -> anything under drizzle/ (runs first; Worker and Pages wait for it, and are skipped
+#   Worker -> apps/telegram-bots/src/ (except src/web/), Worker config, shared files
+#   Pages  -> apps/telegram-bots/web/ and its imported source, shared files
+#   Migrate -> anything under apps/telegram-bots/drizzle/ (runs first; Worker and Pages wait for it, and are skipped
 #              if it fails)
 # Run it by hand (Actions -> Deploy -> Run workflow) to deploy both and apply pending migrations.
 # Needs repo secrets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID.
@@ -48,17 +48,17 @@ jobs:
           fi
           files=$(git diff --name-only "$BEFORE" "$GITHUB_SHA")
           echo "Changed files:"; echo "$files"
-          if echo "$files" | grep -Eq '^drizzle/'; then
+          if echo "$files" | grep -Eq '^apps/telegram-bots/drizzle/'; then
             echo "migrate=true" >> "$GITHUB_OUTPUT"
           else
             echo "migrate=false" >> "$GITHUB_OUTPUT"
           fi
-          if echo "$files" | grep -Ev '^src/web/' | grep -Eq '^(libs/paynow-qr/|src/|wrangler\.toml$|package\.json$|pnpm-(lock|workspace)\.yaml$|tsconfig\.json$)'; then
+          if echo "$files" | grep -Ev '^apps/telegram-bots/src/web/' | grep -Eq '^(libs/paynow-qr/|apps/telegram-bots/(src/|wrangler\.toml$|package\.json$|tsconfig\.json$)|package\.json$|pnpm-(lock|workspace)\.yaml$|tsconfig\.json$)'; then
             echo "worker=true" >> "$GITHUB_OUTPUT"
           else
             echo "worker=false" >> "$GITHUB_OUTPUT"
           fi
-          if echo "$files" | grep -Eq '^(libs/paynow-qr/|web/|src/(web|db|payments|access)/|src/commands/payer-label\.ts$|package\.json$|pnpm-(lock|workspace)\.yaml$|tsconfig\.json$)'; then
+          if echo "$files" | grep -Eq '^(libs/paynow-qr/|apps/telegram-bots/(web/|src/(web|db|payments|access)/|src/commands/payer-label\.ts$|package\.json$|tsconfig\.json$)|package\.json$|pnpm-(lock|workspace)\.yaml$|tsconfig\.json$)'; then
             echo "pages=true" >> "$GITHUB_OUTPUT"
           else
             echo "pages=false" >> "$GITHUB_OUTPUT"
@@ -80,6 +80,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       # Wrangler tracks applied migrations in D1 (d1_migrations), so re-runs skip them
       - run: pnpm exec wrangler d1 migrations apply paynow-db --remote
+        working-directory: apps/telegram-bots
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -102,10 +103,12 @@ jobs:
       - run: pnpm run qr:build
       # The Split bot's QR queue must exist before a deploy that consumes it; "already exists" is fine
       - run: pnpm exec wrangler queues create split-qr-sends || pnpm exec wrangler queues info split-qr-sends
+        working-directory: apps/telegram-bots
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       - run: pnpm exec wrangler deploy
+        working-directory: apps/telegram-bots
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -124,9 +127,7 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm run qr:build
-      - run: pnpm exec wrangler pages deploy public --project-name event-paynow-web --branch main
-        working-directory: web
+      - run: pnpm run web:deploy --branch main
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

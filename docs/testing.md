@@ -1,5 +1,7 @@
 # Testing Strategy
 
+The Telegram bots, Pages app, and their tests live in `apps/telegram-bots/`. Paths in this guide are relative to that folder unless they start with `apps/` or `libs/`. Run workspace scripts from the repository root.
+
 Two vitest pools configured via `vitest.config.ts` projects
 (`vitest.node.config.ts` + `vitest.workers.config.ts`, the latter using the
 `cloudflareTest()` plugin from `@cloudflare/vitest-plugin`):

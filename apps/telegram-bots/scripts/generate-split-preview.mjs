@@ -2,7 +2,7 @@
 // Run by hand when the name, tagline or logo changes, then commit the JPEG (like the explainer poster).
 //
 // Usage:
-//   node scripts/generate-split-preview.mjs <path-to-the-full-size-logo>
+//   node apps/telegram-bots/scripts/generate-split-preview.mjs <path-to-the-full-size-logo>
 //
 // Needs Playwright with a Chromium (already installed in the dev container); not part of CI.
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -11,7 +11,9 @@ import { extname } from 'node:path';
 
 const src = process.argv[2];
 if (!src) {
-  console.error('usage: node scripts/generate-split-preview.mjs <path-to-the-full-size-logo>');
+  console.error(
+    'usage: node apps/telegram-bots/scripts/generate-split-preview.mjs <path-to-the-full-size-logo>'
+  );
   process.exit(1);
 }
 const { chromium } = createRequire(import.meta.url)('playwright');
@@ -42,6 +44,9 @@ const page = await browser.newPage({
   deviceScaleFactor: 1,
 });
 await page.setContent(html);
-writeFileSync('web/public/split-preview.jpg', await page.screenshot({ type: 'jpeg', quality: 80 }));
+writeFileSync(
+  new URL('../web/public/split-preview.jpg', import.meta.url),
+  await page.screenshot({ type: 'jpeg', quality: 80 })
+);
 await browser.close();
 console.log('wrote web/public/split-preview.jpg');
