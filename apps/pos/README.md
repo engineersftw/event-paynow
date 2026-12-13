@@ -1,6 +1,58 @@
-# Deploy the PayNow POS
+# PayNow POS
 
-The POS runs as a standalone Node.js 22+ web app. It needs a dedicated PostgreSQL database, a Google OAuth web client, and a public HTTPS URL.
+The POS runs as a standalone Node.js 22+ web app with PostgreSQL and Google sign-in.
+
+## Local environment
+
+Copy `apps/pos/env.example` to `apps/pos/.env`. The server and migration command load this optional file from the POS directory. For an extracted release, put the file beside `dist/`. Values already exported to the process take precedence. Replace the Google placeholders to sign in locally.
+
+## Run locally with Docker Compose
+
+Use Docker Compose v2. From `apps/pos/`, copy the environment template if you haven't already, then start the stack:
+
+```sh
+cp -n env.example .env
+docker compose up --build -d
+```
+
+Open [http://localhost:3000](http://localhost:3000) or check [the health endpoint](http://localhost:3000/healthz). Compose waits for PostgreSQL and runs the Drizzle migrations before starting Express. Register `http://localhost:3000/auth/callback` as an authorized redirect URI on your Google Web OAuth client. If you change the port or host, update `PORT`, `POS_ORIGIN`, and the Google callback to match how you open the app. [Google OAuth setup](https://developers.google.com/identity/protocols/oauth2/web-server)
+
+Use `docker compose logs -f app` to follow startup and `docker compose down` to stop the stack while retaining its named database volume.
+
+To run Express directly with Node, start just the development database from the workspace root:
+
+```sh
+docker compose -f apps/pos/compose.yml up -d db
+pnpm install --frozen-lockfile
+pnpm --filter paynow-pos build
+pnpm --filter paynow-pos migrate
+pnpm --filter paynow-pos start
+```
+
+Run the migration after the database shows as healthy in `docker compose -f apps/pos/compose.yml ps`. The example `DATABASE_URL` connects Node to the database on host port 5434. In Compose the app uses the database service's internal address.
+
+## Run PostgreSQL tests locally
+
+From the workspace root, start just the disposable test database:
+
+```sh
+docker compose -f apps/pos/compose.yml --profile test up -d test-db
+pnpm install --frozen-lockfile
+pnpm --filter paynow-pos exec playwright install chromium
+```
+
+Once the test database shows as healthy, run the integration project with the test URL from `env.example`:
+
+```sh
+POS_TEST_DATABASE_URL=postgresql://pos_test:pos_test@127.0.0.1:5435/paynow_pos_test \
+  pnpm --filter paynow-pos test --project integration
+```
+
+Only the test database needs to run. Vitest starts its own app instances with fake Google sign-in. Stop the test service with `docker compose -f apps/pos/compose.yml --profile test rm -sf test-db`.
+
+## Production deployment
+
+Production needs a dedicated PostgreSQL database, a Google OAuth web client, and a public HTTPS URL.
 
 ## 1. Prepare the database and domain
 

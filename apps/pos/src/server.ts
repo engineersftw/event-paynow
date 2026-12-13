@@ -1,9 +1,11 @@
 import { Pool } from 'pg';
 import { createApp } from './app';
 import { readConfig } from './config';
+import { loadLocalEnv } from './env';
 import { googleIdentity } from './identity';
 import { PosRepository } from './repository';
 
+loadLocalEnv();
 const config = readConfig();
 const pool = new Pool({
   connectionString: config.databaseUrl,
