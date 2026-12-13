@@ -1,9 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto';
+import { bmpToPng, detectProxyType, parseAmount, renderQrPng } from '@event-paynow/paynow-qr';
 import express, { type Request, type Response } from 'express';
-import { detectProxyType } from '../../src/db/proxy-validation';
-import { parseAmount } from '../../src/sgqr/amount';
-import { bmpToPng } from '../../src/sgqr/png';
-import { renderQrPng } from '../../src/sgqr/qr-render';
 import type { IdentityProvider } from './identity';
 import type { PosRepository } from './repository';
 import { checkoutPage, page, paymentPage, storePage, stylesheet } from './view';

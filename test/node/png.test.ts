@@ -1,8 +1,7 @@
+import { bmpToPng, renderQrPng } from '@event-paynow/paynow-qr';
 import jsQR from 'jsqr';
 import { PNG } from 'pngjs';
 import { describe, expect, it } from 'vitest';
-import { bmpToPng } from '../../src/sgqr/png';
-import { renderQrPng } from '../../src/sgqr/qr-render';
 
 const PAYLOAD =
   '00020101021226490009SG.PAYNOW010100211+6591234567030100507INV-001520400005303702540512.505802SG5912ACME PTE LTD6009Singapore62160112Dinner split63041AAF';

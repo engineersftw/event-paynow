@@ -25,7 +25,7 @@ Keep the database connection string and OAuth client secret in the host's secret
 
 ## 4. Build, migrate, and start
 
-Build from the repository checkout so the build can resolve the shared PayNow QR code in `src/`. From the repository root, run:
+Build from the workspace root. The POS build compiles the shared `@event-paynow/paynow-qr` package first.
 
 ```sh
 pnpm install --frozen-lockfile
@@ -33,7 +33,7 @@ pnpm --filter paynow-pos build
 pnpm --filter paynow-pos pm deploy --prod /path/to/paynow-pos-release
 ```
 
-Use the pnpm version pinned in the root package manifest. The deploy command creates a standalone directory with `dist/`, `migrations/`, the POS manifest and production dependencies. Copy that entire directory to the Node host. From inside it, with the environment set, run:
+Use the pnpm version pinned in the root package manifest. The deploy command creates a standalone directory with `dist/`, `migrations/`, the POS manifest and production dependencies, including the compiled PayNow QR package. Copy that entire directory to the Node host. From inside it, with the environment set, run:
 
 ```sh
 node dist/migrate.js

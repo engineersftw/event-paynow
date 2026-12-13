@@ -1,5 +1,5 @@
+import { renderQrPng } from '@event-paynow/paynow-qr';
 import { describe, expect, it } from 'vitest';
-import { renderQrPng } from '../../src/sgqr/qr-render';
 
 describe('renderQrPng', () => {
   it('renders a payload to BMP bytes (valid BMP signature)', async () => {

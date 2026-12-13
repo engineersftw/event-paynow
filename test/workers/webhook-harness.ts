@@ -1,9 +1,9 @@
+import { parseAmount } from '@event-paynow/paynow-qr';
 import type { Bot } from 'grammy';
 import type { Update } from 'grammy/types';
 import jsQR from 'jsqr';
 import { expect, vi } from 'vitest';
 import type { Env } from '../../src/env';
-import { parseAmount } from '../../src/sgqr/amount';
 import { createWorkerFetch } from '../../src/worker';
 import {
   bmpToRgba,

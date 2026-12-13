@@ -1,4 +1,4 @@
-import type { PayeeType } from './repository';
+import type { ProxyType } from './paynow.js';
 
 /**
  * Proxy validation and normalization for PayNow references.
@@ -88,7 +88,7 @@ export function isValidUEN(input: string): boolean {
  * Detects the proxy type (mobile or UEN) from an input string.
  * Returns: { type: 'mobile' | 'uen', normalized: string } or null if invalid.
  */
-export function detectProxyType(input: string): { type: PayeeType; normalized: string } | null {
+export function detectProxyType(input: string): { type: ProxyType; normalized: string } | null {
   // Try mobile first
   const mobile = normalizeMobile(input);
   if (mobile) {

@@ -7,5 +7,5 @@ dist/
 *.db-journal
 .drizzle/
 
-# Generated explainer video (npm run video)
+# Generated explainer video (pnpm run video)
 out/

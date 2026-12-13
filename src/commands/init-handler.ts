@@ -1,8 +1,7 @@
+import { detectProxyType, formatCents, generateRef, parseAmount } from '@event-paynow/paynow-qr';
 import type { Context } from 'grammy';
 import { InlineKeyboard } from 'grammy';
-import { detectProxyType, generateRef } from '../db/proxy-validation.js';
 import type { EventRepository, Repository } from '../db/repository.js';
-import { formatCents, parseAmount } from '../sgqr/amount.js';
 import type { ConversationDO, ConversationState } from '../worker/conversation-do.js';
 import { closedRequestAnswer } from './closed-request.js';
 import {

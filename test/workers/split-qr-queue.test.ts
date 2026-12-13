@@ -1,8 +1,8 @@
 import { env } from 'cloudflare:test';
+import { buildPayNowPayload } from '@event-paynow/paynow-qr';
 import type { Update } from 'grammy/types';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { D1UsageRepository } from '../../src/db/usage-repository';
-import { buildPayNowPayload } from '../../src/sgqr/paynow';
 import { createSplitBot } from '../../src/split-bot';
 import { handleSplitQrBatch, type SplitQrMessage } from '../../src/split-qr-queue';
 import {

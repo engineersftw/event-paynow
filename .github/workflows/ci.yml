@@ -38,5 +38,6 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - run: pnpm run qr:build
       - run: pnpm exec vitest run --project node
       - run: pnpm exec vitest run --project workers

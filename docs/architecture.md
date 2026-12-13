@@ -74,7 +74,7 @@
 │  └──────────────────────────────────────────────────────────┘  │
 │                                                                  │
 │  ┌──────────────────────────────────────────────────────────┐  │
-│  │         SGQR Builder (src/sgqr/)                         │  │
+│  │         SGQR Builder (libs/paynow-qr/)                         │  │
 │  │  • TLV encoder (EMVCo format)                            │  │
 │  │  • CRC16-CCITT-FALSE checksum                            │  │
 │  │  • PayNow template builder (tags 00-63)                  │  │
@@ -341,20 +341,18 @@ paybacks (
 - `events(chat_id, topic_id)` - Fast event lookup by chat
 - `events(ref)` - Fast event by reference
 
-### SGQR Builder (src/sgqr/)
+### Shared PayNow QR package
 
-**Role**: Generate valid SGQR PayNow QR codes
+The Worker, Pages and POS generate SGQR images through `@event-paynow/paynow-qr`. The explainer uses the separate `/node` renderer.
 
-**Components**:
-
-- **TLV encoder** (`index.ts`): Encodes EMVCo TLV fields
-- **CRC16 calculator** (`index.ts`): CRC16-CCITT-FALSE checksum
+- **TLV encoder** (`tlv.ts`): Encodes EMVCo TLV fields
+- **CRC16 calculator** (`tlv.ts`): CRC16-CCITT-FALSE checksum
 - **PayNow template builder** (`paynow.ts`): Builds tag 26 (PayNow merchant account); for an event payment `createPaymentRequest` sets the bill number (62.01, the field banks show the payee) to the payment reference followed by the event name, cut at 25 characters, and keeps the reference in 26.05 for check-in
 - **Amount parser** (`amount.ts`): Converts dollars to integer cents
 - **Proxy validation** (`proxy-validation.ts`): Validates mobile/UEN format
 - **Ref generator** (`proxy-validation.ts`): 10-char base32 reference
-- **QR renderer** (`qr-render.ts`): Renders QR as BMP (Workers) or PNG (Node); overlays the PayNow logo in the center (EC level H); `renderQrPng(payload, lines)` appends a white text band below the QR with the payment details
-- **Text band** (`text-band.ts`, `font-atlas.ts`): anti-aliased proportional DejaVu Sans glyphs (pre-rendered by `scripts/generate-font.py`) for that band; non-ASCII draws as `?`, long lines are shortened with an ellipsis by measured width
+- **QR renderer** (`qr-render.ts`): Renders QR as BMP on both runtimes; overlays the PayNow logo in the center (EC level H); `renderQrPng(payload, lines)` appends a white text band below the QR with the payment details
+- **Text band** (`text-band.ts`, `font-atlas.ts`): anti-aliased proportional DejaVu Sans glyphs (pre-rendered by `libs/paynow-qr/scripts/generate-font.py`) for that band; non-ASCII draws as `?`, long lines are shortened with an ellipsis by measured width
 
 **Key behavior**: Runtime-agnostic - no Node APIs, runs in both vitest and Workers isolate.
 
@@ -515,7 +513,7 @@ wrangler secret put TELEGRAM_BOT_TOKEN
 # Paste your bot token when prompted
 
 # 6. Deploy worker
-wrangler deploy
+pnpm run deploy
 
 # 7. Set webhook URL in Telegram
 # URL: https://<worker-name>.<subdomain>.workers.dev/webhook
@@ -526,8 +524,8 @@ wrangler deploy
 
 Pushes to `main` deploy automatically through `.github/workflows/deploy.yml`, which diffs the push and deploys:
 
-- the **Worker** when `src/` (except `src/web/`), `wrangler.toml`, `package*.json` or `tsconfig.json` change
-- the **Pages app** when `web/`, `src/{web,db,sgqr,payments,access}/`, `src/commands/payer-label.ts`, `package*.json` or `tsconfig.json` change (everything the Pages Function bundles)
+- the **Worker** when `src/` (except `src/web/`), `wrangler.toml`, `libs/paynow-qr/`, the root package and pnpm files, or `tsconfig.json` change
+- the **Pages app** when `web/`, `src/{web,db,payments,access}/`, `src/commands/payer-label.ts`, `libs/paynow-qr/`, the root package and pnpm files, or `tsconfig.json` change (everything the Pages Function bundles)
 
 It needs the repo secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`, can be run by hand to deploy both, and runs `wrangler d1 migrations apply paynow-db --remote` first when `drizzle/` changed (the Worker and Pages deploys wait for it and are skipped if it fails, so migrations must be backward compatible). Manual deploys from `main`:
 
@@ -586,10 +584,10 @@ See `docs/testing.md` for details.
 pnpm test
 
 # Run Node pool only
-pnpm exec vitest run --project node
+pnpm test --project node
 
 # Run Workers pool only
-pnpm exec vitest run --project workers
+pnpm test --project workers
 
 # Watch mode
 pnpm run test:watch

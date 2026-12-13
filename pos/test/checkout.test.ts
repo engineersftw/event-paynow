@@ -1,10 +1,9 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
+import { crc16, paymentReferenceFromPayload } from '@event-paynow/paynow-qr';
 import jsQR from 'jsqr';
 import { PNG } from 'pngjs';
-import { crc16 } from '../../src/sgqr';
-import { paymentReferenceFromPayload } from '../../src/sgqr/paynow';
 import { PosRepository } from '../src/repository';
 import { testDatabase, testDatabaseUrl } from './database';
 import { httpApp } from './http';

@@ -1,8 +1,8 @@
 import jsQR from 'jsqr';
 import { describe, expect, it } from 'vitest';
-import { COVERAGE, FONT_FIRST, GLYPHS } from '../../src/sgqr/font-atlas';
-import { renderQrPng } from '../../src/sgqr/qr-render';
-import { bandHeight, fitLine, LINE_HEIGHT, renderTextBand } from '../../src/sgqr/text-band';
+import { COVERAGE, FONT_FIRST, GLYPHS } from '../src/font-atlas.js';
+import { renderQrPng } from '../src/qr-render.js';
+import { bandHeight, fitLine, LINE_HEIGHT, renderTextBand } from '../src/text-band.js';
 
 const PAYLOAD =
   '00020101021226490009SG.PAYNOW010100211+6591234567030100507INV-001520400005303702540512.505802SG5912ACME PTE LTD6009Singapore62160112Dinner split63041AAF';

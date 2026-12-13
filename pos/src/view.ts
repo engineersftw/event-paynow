@@ -1,4 +1,4 @@
-import { formatCents } from '../../src/sgqr/amount';
+import { formatCents } from '@event-paynow/paynow-qr';
 import type { Payment, Store } from './repository';
 
 const entities: Record<string, string> = {

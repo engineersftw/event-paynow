@@ -1,6 +1,12 @@
+import {
+  buildPayNowPayload,
+  detectProxyType,
+  formatCents,
+  parseAmount,
+  truncateAnsi,
+} from '@event-paynow/paynow-qr';
 import type { Context } from 'grammy';
 import { InlineKeyboard } from 'grammy';
-import { detectProxyType } from '../db/proxy-validation';
 import {
   SIMPLE_AMOUNT_EDITABLE,
   SIMPLE_AMOUNT_FIXED,
@@ -9,8 +15,6 @@ import {
   sgDay,
   type UsageCounter,
 } from '../db/usage-repository';
-import { formatCents, parseAmount } from '../sgqr/amount';
-import { buildPayNowPayload, truncateAnsi } from '../sgqr/paynow';
 import type { ConversationDO, ConversationState } from '../worker/conversation-do';
 import { closedRequestTap, SIMPLE_NO_REQUEST } from './closed-request';
 import { qrPhoto } from './qr-photo';

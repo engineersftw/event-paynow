@@ -1,8 +1,11 @@
+import {
+  buildPayNowPayload,
+  formatCents,
+  generateRef,
+  truncateAnsi,
+} from '@event-paynow/paynow-qr';
 import { captionPart } from '../commands/payer-label';
-import { generateRef } from '../db/proxy-validation';
 import type { Event, PayeeType, Payment, Repository } from '../db/repository';
-import { formatCents } from '../sgqr/amount';
-import { buildPayNowPayload, truncateAnsi } from '../sgqr/paynow';
 
 export const SHARE_HINT = 'Forward this message to share';
 

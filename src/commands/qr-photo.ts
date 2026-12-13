@@ -1,6 +1,5 @@
+import { bmpToPng, renderQrPng } from '@event-paynow/paynow-qr';
 import { InputFile } from 'grammy';
-import { bmpToPng } from '../sgqr/png';
-import { renderQrPng } from '../sgqr/qr-render';
 
 /**
  * The QR as a PNG file for Telegram. The renderer makes a 1 MB BMP; as a PNG it is about 20 KB,

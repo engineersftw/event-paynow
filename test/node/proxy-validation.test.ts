@@ -1,10 +1,5 @@
+import { detectProxyType, generateRef, isValidUEN, normalizeMobile } from '@event-paynow/paynow-qr';
 import { describe, expect, it } from 'vitest';
-import {
-  detectProxyType,
-  generateRef,
-  isValidUEN,
-  normalizeMobile,
-} from '../../src/db/proxy-validation';
 
 describe('Proxy Validation', () => {
   // ==========================================================================

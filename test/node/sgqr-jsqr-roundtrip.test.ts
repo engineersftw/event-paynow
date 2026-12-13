@@ -1,7 +1,7 @@
+import { renderQrPngBuffer } from '@event-paynow/paynow-qr/node';
 import jsQR from 'jsqr';
 import { PNG } from 'pngjs';
 import { describe, expect, it } from 'vitest';
-import { renderQrPngBuffer } from '../../src/sgqr/qr-render-node';
 
 describe('renderQrPngBuffer — Node pool with jsQR round-trip', () => {
   it('renders a payload to PNG and decodes it back with jsQR — decoded string equals payload', async () => {

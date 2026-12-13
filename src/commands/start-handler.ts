@@ -1,13 +1,12 @@
+import { detectProxyType, formatCents, parseAmount } from '@event-paynow/paynow-qr';
 import type { Context } from 'grammy';
 import { InlineKeyboard } from 'grammy';
-import { detectProxyType } from '../db/proxy-validation.js';
 import type { EventRepository, PayeeType, Payment, Repository } from '../db/repository.js';
 import {
   createPaymentRequest,
   paymentCaption,
   paymentImageLines,
 } from '../payments/payment-request.js';
-import { formatCents, parseAmount } from '../sgqr/amount.js';
 import type { ConversationDO, ConversationState } from '../worker/conversation-do.js';
 import { closedRequestTap } from './closed-request.js';
 import { plainPayerLabel } from './payer-label.js';

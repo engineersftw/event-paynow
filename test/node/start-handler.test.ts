@@ -1,15 +1,15 @@
+import { renderQrPng } from '@event-paynow/paynow-qr';
 import type { Context } from 'grammy';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { closedRequestText } from '../../src/commands/closed-request';
 import { StartCommandHandler } from '../../src/commands/start-handler.js';
 import type { Event, EventRepository, Repository } from '../../src/db/repository.js';
-import { renderQrPng } from '../../src/sgqr/qr-render.js';
 import type { ConversationDO } from '../../src/worker/conversation-do.js';
 
 // Wrap the real renderer so tests can assert which detail lines are drawn on the image
-vi.mock('../../src/sgqr/qr-render.js', async (orig) => {
-  const actual = await orig<typeof import('../../src/sgqr/qr-render.js')>();
-  return { renderQrPng: vi.fn(actual.renderQrPng) };
+vi.mock('@event-paynow/paynow-qr', async (orig) => {
+  const actual = await orig<typeof import('@event-paynow/paynow-qr')>();
+  return { ...actual, renderQrPng: vi.fn(actual.renderQrPng) };
 });
 
 describe('StartCommandHandler', () => {

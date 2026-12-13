@@ -67,7 +67,7 @@ cd event-paynow
 pnpm install --frozen-lockfile
 ```
 
-Run workspace commands from the repository root. Use `pnpm run build` for the Worker and Pages type-checks and `pnpm --filter paynow-pos build` for the standalone POS.
+Run workspace commands from the repository root. The bots, Pages and POS use the shared [PayNow QR package](libs/paynow-qr/README.md). Use `pnpm run build` for the Worker and Pages type-checks and `pnpm --filter paynow-pos build` for the standalone POS.
 
 ### 2. Cloudflare setup
 
@@ -189,7 +189,7 @@ Authorized users are a comma-separated list of Telegram user ids in a Worker sec
 
 ```bash
 pnpm exec wrangler secret put STATS_USER_IDS      # e.g. 123456789, 987654321
-pnpm exec wrangler deploy                           # the new value is picked up on the next deploy
+pnpm run deploy                                    # the new value is picked up on the next deploy
 ```
 
 Not covered by `/stats`: landing page visits (turn on Cloudflare Web Analytics for the Pages project in the Cloudflare dashboard: no code, no cookies) and explainer video views (YouTube Studio).
@@ -274,8 +274,8 @@ pnpm run db:migrate:local  # Apply migrations locally
 
 ```bash
 pnpm test                    # Run all tests (both pools)
-pnpm exec vitest run --project node      # Node pool only
-pnpm exec vitest run --project workers   # Workers pool only
+pnpm test --project node      # Node pool only
+pnpm test --project workers   # Workers pool only
 pnpm run test:watch             # Watch mode
 ```
 
@@ -334,23 +334,15 @@ src/
 ├── db/
 │   ├── schema.ts          # Drizzle table definitions (users, events, payments, paybacks)
 │   ├── repository.ts      # Infra-neutral interfaces
-│   ├── drizzle-repository.ts # D1 implementation
-│   └── proxy-validation.ts # Mobile/UEN validation, reference generator
-├── sgqr/
-│   ├── index.ts           # TLV encoder, CRC16
-│   ├── paynow.ts          # PayNow template builder
-│   ├── amount.ts          # Amount parsing (integer cents)
-│   ├── qr-render.ts       # BMP renderer (Workers) with the detail text band
-│   ├── paynow-logo.ts     # PayNow logo mask for the QR center (generated)
-│   ├── font-atlas.ts      # Anti-aliased glyph atlas for the QR image text (generated)
-│   ├── text-band.ts       # Lays out and draws the text band
-│   └── qr-render-node.ts  # PNG renderer (Node, tests)
+│   └── drizzle-repository.ts # D1 implementation
 ├── web/
 │   ├── handler.ts         # Event page + JSON API + login (used by Pages)
 │   └── auth.ts            # Telegram Login verification, signed session cookie
 └── worker/
     └── conversation-do.ts # Per-chat Durable Object (FSM, atomic /claim, alarm expiry)
 
+libs/paynow-qr/            # Shared SGQR payloads, amount and proxy helpers, QR rendering and assets
+pos/                       # Standalone PayNow checkout app
 web/                       # Cloudflare Pages project (functions/ delegates to src/web)
 
 drizzle/                   # SQL migrations: one baseline (0000_initial_schema.sql, never rename it) + later ones from 0001
@@ -366,7 +358,7 @@ docs/
 └── testing.md             # Testing strategy
 
 openspec/
-├── specs/                 # Main specs (20 capabilities)
+├── specs/                 # Main specs (21 capabilities)
 └── changes/archive/       # Archived changes
 ```
 
@@ -390,13 +382,13 @@ openspec/
 
 Two vitest pools:
 
-1. **Node pool** (`test/node/`): Runtime-agnostic core (SGQR, amount parsing, proxy validation, QR rendering)
+1. **Node pool** (`test/node/` and `libs/paynow-qr/test/`): Runtime-agnostic core (SGQR, amount parsing, proxy validation, QR rendering)
 2. **Workers pool** (`test/workers/`): Worker-runtime integration (D1, DO, webhook, integration)
 
 ```bash
 pnpm test                    # Run all tests
-pnpm exec vitest run --project node      # Node only
-pnpm exec vitest run --project workers   # Workers only
+pnpm test --project node      # Node only
+pnpm test --project workers   # Workers only
 ```
 
 ## Deployment
@@ -405,8 +397,8 @@ Pushes to `main` deploy through `.github/workflows/deploy.yml`. It diffs the pus
 
 | Part | Deployed when these change |
 |---|---|
-| Worker | `src/` (except `src/web/`), `wrangler.toml`, `package*.json`, `tsconfig.json` |
-| Pages | `web/`, `src/{web,db,sgqr,payments,access}/`, `src/commands/payer-label.ts`, `package*.json`, `tsconfig.json` |
+| Worker | `src/` (except `src/web/`), `wrangler.toml`, `libs/paynow-qr/`, root package and pnpm files, `tsconfig.json` |
+| Pages | `web/`, `src/{web,db,payments,access}/`, `src/commands/payer-label.ts`, `libs/paynow-qr/`, root package and pnpm files, `tsconfig.json` |
 
 Add repo secrets `CLOUDFLARE_API_TOKEN` (Workers Scripts: Edit, Cloudflare Pages: Edit, D1: Edit, Queues: Edit, Account Settings: Read) and
 `CLOUDFLARE_ACCOUNT_ID`. To deploy both without a code change, use Actions → Deploy → Run workflow.

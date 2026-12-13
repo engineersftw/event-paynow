@@ -10,8 +10,10 @@ own unique user ids/refs (see `test/workers/repository.test.ts` factories).
 
 ## 1. Node pool — runtime-agnostic core
 
+The Node pool discovers application tests in `test/node/` and library internals tests in `libs/paynow-qr/test/`. The `pnpm test` entry point builds the library first.
+
 ```bash
-pnpm exec vitest run --project node
+pnpm test --project node
 ```
 
 Covers: SGQR TLV/CRC16, proxy validation, cents parsing, `ref` generation, QR rendering (including the
@@ -21,12 +23,17 @@ chat-admin check) and the migration tests for the hand-written table rebuilds.
 Tests live in `test/node/**/*.test.ts`.
 
 Handler tests that need to see which lines are drawn on a QR image wrap the real renderer:
-`vi.mock('../../src/sgqr/qr-render.js', async (orig) => ({ renderQrPng: vi.fn((await orig()).renderQrPng) }))`.
+```ts
+vi.mock(import('@event-paynow/paynow-qr'), async (importOriginal) => {
+  const actual = await importOriginal();
+  return { ...actual, renderQrPng: vi.fn(actual.renderQrPng) };
+});
+```
 
 ## 2. Workers pool — Worker-runtime integration
 
 ```bash
-pnpm exec vitest run --project workers
+pnpm test --project workers
 ```
 
 Covers: D1 repository layer, compare-and-set races (Received vs Void, Sent vs Cancel, concurrent
@@ -63,7 +70,7 @@ pnpm run test:watch  # watch mode
 Run the Simple, Event and Split journeys with:
 
 ```bash
-pnpm exec vitest run --project workers test/workers/webhook-journeys.test.ts
+pnpm test --project workers test/workers/webhook-journeys.test.ts
 ```
 
 These tests send Telegram-shaped requests through the real Worker router using dummy webhook

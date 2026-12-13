@@ -1,5 +1,5 @@
+import { formatCents } from '@event-paynow/paynow-qr';
 import type { UsageSnapshot } from '../db/usage-repository';
-import { formatCents } from '../sgqr/amount';
 
 /**
  * Authorized Telegram user ids from a comma-separated list ("111, 222,333"). Spaces are fine and

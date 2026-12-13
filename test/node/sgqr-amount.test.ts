@@ -1,5 +1,5 @@
+import { formatCents, parseAmount } from '@event-paynow/paynow-qr';
 import { describe, expect, it } from 'vitest';
-import { formatCents, parseAmount } from '../../src/sgqr/amount';
 
 describe('parseAmount', () => {
   it('parses integer amounts', () => {

@@ -1,4 +1,4 @@
-import { formatCents, MAX_CENTS, parseAmount } from '../sgqr/amount';
+import { formatCents, MAX_CENTS, parseAmount } from '@event-paynow/paynow-qr';
 import type { SplitEntry } from './split-math';
 
 /** One line of a receipt, price in cents (the line total, not a unit price). */

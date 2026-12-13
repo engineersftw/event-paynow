@@ -1,7 +1,7 @@
+import { formatCents } from '@event-paynow/paynow-qr';
 import type { Context } from 'grammy';
 import { InlineKeyboard } from 'grammy';
 import type { EventRepository, PaymentStatus, Repository } from '../db/repository.js';
-import { formatCents } from '../sgqr/amount.js';
 import { escapeMarkdown } from './payer-label.js';
 import type { ChatAdminCheck } from './payment-access.js';
 

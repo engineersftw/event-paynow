@@ -1,17 +1,20 @@
+import {
+  bmpToPng,
+  detectProxyType,
+  formatCents,
+  parseAmount,
+  paymentReferenceFromPayload,
+  renderQrPng,
+} from '@event-paynow/paynow-qr';
 import { isChatAdmin } from '../access/chat-admin';
 import { verifyInitData } from '../access/init-data';
 import { captionPart, recipientName } from '../commands/payer-label';
 import { D1EventRepository, D1Repository } from '../db/drizzle-repository';
 import { createPaybackFor } from '../db/payback-service';
-import { detectProxyType } from '../db/proxy-validation';
 import type { Event, Payback, Payment, PaymentStatus } from '../db/repository';
 import { buildRegistrantCsv } from '../payments/csv';
 import { isEmail, MAX_ANSWER, MAX_FULL_NAME, parseFormFields } from '../payments/form-fields';
 import { createPaymentRequest, paymentImageLines } from '../payments/payment-request';
-import { formatCents, parseAmount } from '../sgqr/amount';
-import { paymentReferenceFromPayload } from '../sgqr/paynow';
-import { bmpToPng } from '../sgqr/png';
-import { renderQrPng } from '../sgqr/qr-render';
 import { SESSION_MAX_AGE_SEC, signSession, verifySession, verifyTelegramLogin } from './auth';
 import {
   cleanUsername,

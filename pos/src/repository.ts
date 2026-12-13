@@ -1,7 +1,11 @@
 import { createHash, randomUUID } from 'node:crypto';
+import {
+  buildPayNowPayload,
+  generateRef,
+  type ProxyType,
+  truncateAnsi,
+} from '@event-paynow/paynow-qr';
 import type { Pool } from 'pg';
-import { generateRef } from '../../src/db/proxy-validation';
-import { buildPayNowPayload, type ProxyType, truncateAnsi } from '../../src/sgqr/paynow';
 
 export type Store = { display_name: string; proxy_type: ProxyType; proxy_value: string };
 export type Payment = {

@@ -1,7 +1,13 @@
+import {
+  buildPayNowPayload,
+  detectProxyType,
+  formatCents,
+  parseAmount,
+  truncateAnsi,
+} from '@event-paynow/paynow-qr';
 import type { Api, Context } from 'grammy';
 import { InlineKeyboard } from 'grammy';
 import type { Message } from 'grammy/types';
-import { detectProxyType } from '../db/proxy-validation';
 import {
   countAll,
   SPLIT_CONFIRMED,
@@ -16,8 +22,6 @@ import {
   type UsageCounter,
 } from '../db/usage-repository';
 import type { ReceiptReader } from '../receipt-reader';
-import { formatCents, parseAmount } from '../sgqr/amount';
-import { buildPayNowPayload, truncateAnsi } from '../sgqr/paynow';
 import {
   type AiJobResult,
   failureResult,

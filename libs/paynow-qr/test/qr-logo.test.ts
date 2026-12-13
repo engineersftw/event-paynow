@@ -1,7 +1,7 @@
 import jsQR from 'jsqr';
 import { describe, expect, it } from 'vitest';
-import { LOGO_COLOR } from '../../src/sgqr/paynow-logo';
-import { renderQrPng } from '../../src/sgqr/qr-render';
+import { LOGO_COLOR } from '../src/paynow-logo.js';
+import { renderQrPng } from '../src/qr-render.js';
 
 /**
  * BMP (24-bit) → RGBA, mirroring test/workers/harness.ts so jsQR can decode

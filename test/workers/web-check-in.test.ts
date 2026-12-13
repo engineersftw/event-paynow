@@ -124,7 +124,7 @@ describe('POST /api/events/:ref/scan', () => {
       payerValue: '+6598887777',
       amountCents: 500,
       status: 'pending',
-      qrPayload: (await import('../../src/sgqr/paynow')).buildPayNowPayload({
+      qrPayload: (await import('@event-paynow/paynow-qr')).buildPayNowPayload({
         proxyType: 'mobile',
         proxyValue: '+6598887777',
         amountCents: 500,

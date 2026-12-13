@@ -189,15 +189,15 @@ importers:
 
   .:
     dependencies:
+      '@event-paynow/paynow-qr':
+        specifier: workspace:*
+        version: link:libs/paynow-qr
       drizzle-orm:
         specifier: ^0.45.4
         version: 0.45.4(@cloudflare/workers-types@5.20261109.1)(@types/better-sqlite3@9.6.0)(@types/pg@8.23.1)(better-sqlite3@13.0.3)(pg@8.23.1)
       grammy:
         specifier: ^1.30.0
         version: 1.46.0(supports-color@10.2.2)
-      qrcode-generator:
-        specifier: ^2.0.4
-        version: 2.0.4
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -217,9 +217,6 @@ importers:
       '@types/node':
         specifier: ^22.10.2
         version: 22.20.5
-      '@types/qrcode':
-        specifier: ^1.5.5
-        version: 1.5.6
       better-sqlite3:
         specifier: ^13.0.3
         version: 13.0.3
@@ -238,9 +235,6 @@ importers:
       pngjs:
         specifier: ^7.0.0
         version: 7.0.0
-      qrcode:
-        specifier: ^1.5.4
-        version: 1.5.4
       tsx:
         specifier: ^4.21.0
         version: 4.23.15
@@ -254,8 +248,36 @@ importers:
         specifier: ^4.159.0
         version: 4.159.0(@cloudflare/workers-types@5.20261109.1)(@types/node@22.20.5)
 
+  libs/paynow-qr:
+    dependencies:
+      qrcode:
+        specifier: ^1.5.4
+        version: 1.5.4
+      qrcode-generator:
+        specifier: ^2.0.4
+        version: 2.0.4
+    devDependencies:
+      '@types/node':
+        specifier: ^22.10.2
+        version: 22.20.5
+      '@types/qrcode':
+        specifier: ^1.5.5
+        version: 1.5.6
+      jsqr:
+        specifier: ^1.4.0
+        version: 1.4.0
+      pngjs:
+        specifier: ^7.0.0
+        version: 7.0.0
+      typescript:
+        specifier: ^5.7.2
+        version: 5.9.3
+
   pos:
     dependencies:
+      '@event-paynow/paynow-qr':
+        specifier: workspace:*
+        version: link:../libs/paynow-qr
       express:
         specifier: ^5.3.0
         version: 5.3.0(supports-color@10.2.2)
@@ -265,9 +287,6 @@ importers:
       pg:
         specifier: ^8.23.1
         version: 8.23.1
-      qrcode-generator:
-        specifier: ^2.0.4
-        version: 2.0.4
     devDependencies:
       '@types/express':
         specifier: ^5

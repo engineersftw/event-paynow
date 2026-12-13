@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildPayload, crc16, nestedTlv, tlv } from '../../src/sgqr/index';
+import { buildPayload, crc16, nestedTlv, tlv } from '../src/tlv.js';
 
 describe('TLV encoder', () => {
   it('encodes a basic field with 2-digit tag and 2-digit length', () => {

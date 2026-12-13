@@ -1,5 +1,5 @@
+import { renderQrPng } from '@event-paynow/paynow-qr';
 import { describe, expect, it } from 'vitest';
-import { renderQrPng } from '../../src/sgqr/qr-render';
 
 describe('renderQrPng — Workers runtime', () => {
   it('renders a QR BMP inside the isolate (CPU time well within limits)', async () => {

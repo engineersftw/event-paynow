@@ -1,0 +1,33 @@
+{
+  "name": "@event-paynow/paynow-qr",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./node": {
+      "types": "./dist/qr-render-node.d.ts",
+      "import": "./dist/qr-render-node.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "qrcode": "^1.5.4",
+    "qrcode-generator": "^2.0.4"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "@types/qrcode": "^1.5.5",
+    "pngjs": "^7.0.0",
+    "typescript": "^5.7.2",
+    "jsqr": "^1.4.0"
+  }
+}

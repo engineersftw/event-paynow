@@ -1,4 +1,4 @@
-import { formatCents } from '../sgqr/amount';
+import { formatCents } from '@event-paynow/paynow-qr';
 import { parseFormFields } from './form-fields';
 
 /** The payment fields the export reads (a subset of `Payment`, so tests can build rows cheaply). */

@@ -6,9 +6,9 @@ import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import http from 'node:http';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { buildPayNowPayload } from '@event-paynow/paynow-qr';
+import { renderQrPngBuffer } from '@event-paynow/paynow-qr/node';
 import { chromium } from 'playwright';
-import { buildPayNowPayload } from '../../src/sgqr/paynow.ts';
-import { renderQrPngBuffer } from '../../src/sgqr/qr-render-node.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, '..', '..');

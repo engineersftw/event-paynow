@@ -7,16 +7,16 @@
     "node": ">=22"
   },
   "scripts": {
-    "build": "tsc --noEmit && esbuild src/server.ts src/migrate.ts --bundle --platform=node --format=esm --packages=external --outdir=dist",
+    "build": "pnpm --filter @event-paynow/paynow-qr build && tsc --noEmit && esbuild src/server.ts src/migrate.ts --bundle --platform=node --format=esm --packages=external --outdir=dist",
     "start": "node dist/server.js",
     "migrate": "node dist/migrate.js",
-    "test": "tsx --test test/*.test.ts"
+    "test": "pnpm --filter @event-paynow/paynow-qr build && tsx --test test/*.test.ts"
   },
   "dependencies": {
+    "@event-paynow/paynow-qr": "workspace:*",
     "express": "^5.3.0",
     "openid-client": "^6.9.1",
-    "pg": "^8.23.1",
-    "qrcode-generator": "^2.0.4"
+    "pg": "^8.23.1"
   },
   "devDependencies": {
     "@types/express": "^5",

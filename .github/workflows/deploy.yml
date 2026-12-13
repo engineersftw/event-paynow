@@ -1,9 +1,9 @@
 name: Deploy
 
 # Deploys from main only, and only the part whose files changed:
-#   Shared -> package.json, pnpm-lock.yaml, pnpm-workspace.yaml, tsconfig.json
+#   Shared -> libs/paynow-qr/, package.json, pnpm-lock.yaml, pnpm-workspace.yaml, tsconfig.json
 #   Worker -> src/ (except src/web/), wrangler.toml, shared files
-#   Pages  -> web/, src/{web,db,sgqr,payments,access}/, src/commands/payer-label.ts, shared files
+#   Pages  -> web/, src/{web,db,payments,access}/, src/commands/payer-label.ts, shared files
 #   Migrate -> anything under drizzle/ (runs first; Worker and Pages wait for it, and are skipped
 #              if it fails)
 # Run it by hand (Actions -> Deploy -> Run workflow) to deploy both and apply pending migrations.
@@ -53,12 +53,12 @@ jobs:
           else
             echo "migrate=false" >> "$GITHUB_OUTPUT"
           fi
-          if echo "$files" | grep -Ev '^src/web/' | grep -Eq '^(src/|wrangler\.toml$|package\.json$|pnpm-(lock|workspace)\.yaml$|tsconfig\.json$)'; then
+          if echo "$files" | grep -Ev '^src/web/' | grep -Eq '^(libs/paynow-qr/|src/|wrangler\.toml$|package\.json$|pnpm-(lock|workspace)\.yaml$|tsconfig\.json$)'; then
             echo "worker=true" >> "$GITHUB_OUTPUT"
           else
             echo "worker=false" >> "$GITHUB_OUTPUT"
           fi
-          if echo "$files" | grep -Eq '^(web/|src/(web|db|sgqr|payments|access)/|src/commands/payer-label\.ts$|package\.json$|pnpm-(lock|workspace)\.yaml$|tsconfig\.json$)'; then
+          if echo "$files" | grep -Eq '^(libs/paynow-qr/|web/|src/(web|db|payments|access)/|src/commands/payer-label\.ts$|package\.json$|pnpm-(lock|workspace)\.yaml$|tsconfig\.json$)'; then
             echo "pages=true" >> "$GITHUB_OUTPUT"
           else
             echo "pages=false" >> "$GITHUB_OUTPUT"
@@ -99,6 +99,7 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - run: pnpm run qr:build
       # The Split bot's QR queue must exist before a deploy that consumes it; "already exists" is fine
       - run: pnpm exec wrangler queues create split-qr-sends || pnpm exec wrangler queues info split-qr-sends
         env:
@@ -123,6 +124,7 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - run: pnpm run qr:build
       - run: pnpm exec wrangler pages deploy public --project-name event-paynow-web --branch main
         working-directory: web
         env:

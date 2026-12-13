@@ -1,4 +1,4 @@
-import { parseAmount } from '../sgqr/amount';
+import { parseAmount } from '@event-paynow/paynow-qr';
 
 /** Bounds for the number of people sharing a bill. */
 export const MIN_PEOPLE = 2;

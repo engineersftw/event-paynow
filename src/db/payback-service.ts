@@ -1,5 +1,4 @@
-import { buildPayNowPayload } from '../sgqr/paynow';
-import { generateRef } from './proxy-validation';
+import { buildPayNowPayload, generateRef } from '@event-paynow/paynow-qr';
 import type { CreatePaybackBoundedResult, PayeeType, Repository } from './repository';
 
 export interface CreatePaybackInput {

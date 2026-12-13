@@ -1,4 +1,4 @@
-import { buildPayload, tlv } from './index';
+import { buildPayload, tlv } from './tlv.js';
 
 /** PayNow proxy types. */
 export type ProxyType = 'mobile' | 'uen';
