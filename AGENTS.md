@@ -15,6 +15,8 @@ This file describes the project structure, conventions, and development workflow
 - Drizzle ORM for database access
 - Pure-JS QR rendering (qrcode-generator + custom BMP builder)
 
+**Workspace:** a pnpm workspace (`apps/*`, `libs/*`). `apps/telegram-bots` is the Worker + Pages code above; `apps/pos` (`paynow-pos`) is a standalone Node 22+ Express 5 PayNow point of sale (Google sign-in via openid-client, PostgreSQL via Drizzle, migrations in `apps/pos/migrations/`, deploy guide in `apps/pos/README.md`, not deployed by `deploy.yml`); `libs/paynow-qr` is the shared QR package. Root `build`, `test`, `dev` and `deploy` scripts only forward to the bots; build and test the POS with `pnpm --filter paynow-pos build|test` (its integration tests need `POS_TEST_DATABASE_URL`; CI runs them in the `pos` job).
+
 ## Architecture
 
 See `docs/architecture.md` for full details. Bot paths under `src/`, `test/`, `drizzle/`, `scripts/`, and `web/` in this guide are relative to `apps/telegram-bots/`. Workspace commands run from the repository root. Key components:
@@ -140,6 +142,12 @@ This project uses OpenSpec for change management. All changes are archived:
 70. `embed-reference-in-qr` (5 tasks) — archived 2026-11-17
 71. `remove-web-admin-pay-button` (5 tasks) — archived 2026-11-17
 72. `rename-split-to-split-even` (8 tasks) — archived 2026-11-23
+73. `add-paynow-pos` (8 tasks) — archived 2026-12-12
+74. `adopt-pnpm-workspaces` (6 tasks) — archived 2026-12-13
+75. `extract-paynow-qr-library` (8 tasks) — archived 2026-12-13
+76. `consolidate-telegram-bots-workspace` (6 tasks) — archived 2026-12-13
+77. `move-pos-into-apps` (4 tasks) — archived 2026-12-13
+78. `align-pos-tooling-with-bots` (6 tasks) — archived 2026-12-13
 
 **Workflow commands:**
 
@@ -154,7 +162,7 @@ This project uses OpenSpec for change management. All changes are archived:
 - `design.md` — Technical design decisions
 - `tasks.md` — Implementation checklist
 
-**Main specs:** `openspec/specs/<capability>/spec.md` (20 capabilities)
+**Main specs:** `openspec/specs/<capability>/spec.md` (21 capabilities)
 
 ## Key Design Decisions
 
