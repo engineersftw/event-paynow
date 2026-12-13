@@ -25,7 +25,7 @@ Keep the database connection string and OAuth client secret in the host's secret
 
 ## 4. Build, migrate, and start
 
-Build from the workspace root. The POS build compiles the shared `@event-paynow/paynow-qr` package first.
+Build from the workspace root. If your hosting configuration builds from a checkout path, use `apps/pos/` for the POS source. The POS build compiles the shared `@event-paynow/paynow-qr` package first.
 
 ```sh
 pnpm install --frozen-lockfile

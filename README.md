@@ -313,7 +313,7 @@ apps/telegram-bots/
 ├── scripts/               # Explainer video and Split bot preview generation
 └── wrangler.toml          # Shared Worker configuration
 libs/paynow-qr/            # Shared PayNow payloads, QR rendering, and payment helpers
-pos/                       # Standalone PayNow checkout app
+apps/pos/                  # Standalone PayNow checkout app
 .github/workflows/         # Workspace CI and Cloudflare deployment
 docs/                      # Architecture, testing, and code review
 openspec/                  # Main specs and archived changes
@@ -396,7 +396,7 @@ Private — not for redistribution.
 
 ## Standalone PayNow POS
 
-The storefront POS lives in `pos/`. It uses its own Google OAuth client and PostgreSQL database.
-See the [POS deployment guide](pos/README.md) for the deployment checklist.
+The storefront POS lives in `apps/pos/`. It uses its own Google OAuth client and PostgreSQL database.
+See the [POS deployment guide](apps/pos/README.md) for the deployment checklist.
 Build the POS with `pnpm --filter paynow-pos build`. The deployment guide covers packaging,
 the runtime environment, migrations, and the live Google sign-in and PayNow QR checks.
