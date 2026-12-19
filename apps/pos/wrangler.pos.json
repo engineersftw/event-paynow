@@ -1,0 +1,18 @@
+{
+  "name": "paynow-pos",
+  "main": "deploy/worker.js",
+  "compatibility_date": "2026-12-19",
+  "workers_dev": false,
+  "preview_urls": false,
+  "observability": { "enabled": true },
+  "containers": [
+    {
+      "class_name": "PosContainer",
+      "scheduling_policy": "durable_object",
+      "images": { "base": { "dockerfile": "./Dockerfile", "build_context": "../.." } },
+      "observability": { "logs": { "enabled": true } }
+    }
+  ],
+  "durable_objects": { "bindings": [{ "name": "POS", "class_name": "PosContainer" }] },
+  "exports": { "PosContainer": { "type": "durable-object", "storage": "sqlite" } }
+}

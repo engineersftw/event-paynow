@@ -21,3 +21,4 @@
 **/.dev.vars
 **/.dev.vars.*
 **/.npmrc
+**/.wrangler.pos.generated.json

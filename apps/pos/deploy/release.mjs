@@ -1,0 +1,79 @@
+import { spawnSync } from 'node:child_process';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+const env = process.env;
+const generatedConfig = new URL('../.wrangler.pos.generated.json', import.meta.url);
+
+function required(name) {
+  const value = env[name];
+  if (!value?.trim()) throw new Error(`Set ${name} for the POS release`);
+  return value;
+}
+
+function poolerUrl(name, certificate) {
+  const value = required(name);
+  const project = required('POS_SUPABASE_PROJECT_REF');
+  const url = URL.parse(value);
+  if (
+    !url ||
+    !['postgres:', 'postgresql:'].includes(url.protocol) ||
+    !/^aws-\d+-[a-z0-9-]+\.pooler\.supabase\.com$/.test(url.hostname) ||
+    url.port !== '5432' ||
+    url.pathname !== '/postgres' ||
+    !url.username.endsWith(`.${project}`) ||
+    !url.password
+  ) {
+    throw new Error(`${name} must be a Supabase session pooler URL for the POS project`);
+  }
+  url.search = '';
+  url.hash = '';
+  url.searchParams.set('sslmode', 'verify-full');
+  url.searchParams.set('sslrootcert', certificate);
+  return url.href;
+}
+
+function runtimeSecrets() {
+  return {
+    DATABASE_URL: poolerUrl('POS_RUNTIME_DATABASE_URL', '/app/supabase-ca.crt'),
+    GOOGLE_CLIENT_SECRET: required('GOOGLE_CLIENT_SECRET'),
+  };
+}
+
+switch (process.argv[2]) {
+  case 'configure': {
+    const origin = required('POS_ORIGIN');
+    const url = URL.parse(origin);
+    if (url?.protocol !== 'https:' || url.origin !== origin || url.port) {
+      throw new Error('POS_ORIGIN must be an HTTPS origin with no port, path, or trailing slash');
+    }
+    const config = JSON.parse(
+      readFileSync(new URL('../wrangler.pos.json', import.meta.url), 'utf8')
+    );
+    config.routes = [{ pattern: url.hostname, custom_domain: true }];
+    config.vars = { POS_ORIGIN: origin, GOOGLE_CLIENT_ID: required('GOOGLE_CLIENT_ID') };
+    runtimeSecrets();
+    required('CLOUDFLARE_API_TOKEN');
+    required('CLOUDFLARE_ACCOUNT_ID');
+    writeFileSync(generatedConfig, JSON.stringify(config, null, 2));
+    break;
+  }
+  case 'migrate': {
+    const certificate = fileURLToPath(new URL('../supabase-ca.crt', import.meta.url));
+    const { POS_MIGRATION_DATABASE_URL: _migrationUrl, ...migrationEnv } = env;
+    const result = spawnSync('pnpm', ['--filter', 'paynow-pos', 'migrate'], {
+      env: { ...migrationEnv, DATABASE_URL: poolerUrl('POS_MIGRATION_DATABASE_URL', certificate) },
+      stdio: 'inherit',
+    });
+    if (result.error) throw result.error;
+    process.exitCode = result.status ?? 1;
+    break;
+  }
+  case 'secrets':
+    writeFileSync(required('POS_WORKER_SECRETS_FILE'), JSON.stringify(runtimeSecrets()), {
+      mode: 0o600,
+    });
+    break;
+  default:
+    throw new Error('Expected configure, migrate, or secrets');
+}
