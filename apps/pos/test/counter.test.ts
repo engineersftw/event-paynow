@@ -11,6 +11,10 @@ test.skipIf(!testDatabaseUrl)('shopkeeper completes a sale in a mobile browser',
   const browser = await chromium.launch();
   try {
     const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    const qrRequests: string[] = [];
+    page.on('request', (request) => {
+      if (new URL(request.url()).pathname.endsWith('/qr.png')) qrRequests.push(request.url());
+    });
     page.setDefaultTimeout(8000);
     await page.goto(app.origin);
     await page.getByRole('link', { name: 'Continue with Google' }).click();
@@ -31,6 +35,7 @@ test.skipIf(!testDatabaseUrl)('shopkeeper completes a sale in a mobile browser',
     const qr = page.getByRole('img', { name: /Scan with a banking app/ });
     await qr.evaluate((element) => (element as HTMLImageElement).decode());
     assert.ok(await qr.isVisible());
+    assert.deepEqual(qrRequests, []);
     const screenshot = process.env.POS_TEST_SCREENSHOT;
     if (screenshot) await page.screenshot({ path: screenshot });
 
@@ -67,6 +72,7 @@ test.skipIf(!testDatabaseUrl)('shopkeeper completes a sale in a mobile browser',
     await page.getByRole('link', { name: 'New sale' }).click();
     await page.getByRole('link', { name: /SGD 12.50.*Received/ }).waitFor();
     assert.equal(await page.getByRole('link', { name: /Weekend order/ }).count(), 0);
+    assert.deepEqual(qrRequests, []);
   } finally {
     await browser.close();
   }

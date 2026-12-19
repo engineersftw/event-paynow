@@ -10,6 +10,9 @@ const attemptCookie = 'pos_login';
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const referencePattern = /^[A-Z2-7]{10}$/;
 const sessionSeconds = 8 * 60 * 60;
+const pagePolicy =
+  "default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
+const paymentImagePolicy = pagePolicy.replace("img-src 'self'", "img-src 'self' data:");
 const amountError =
   'Enter an amount from SGD 0.01 to SGD 100,000.00 with up to two decimal places.';
 const randomToken = () => randomBytes(32).toString('base64url');
@@ -29,6 +32,29 @@ function formValue(request: Request, field: string): string {
   return typeof value === 'string' ? value : '';
 }
 
+async function paymentQrPng(payload: string) {
+  return Buffer.from(await bmpToPng(await renderQrPng(payload)));
+}
+
+async function sendPaymentPage(
+  response: Response,
+  payment: Payment,
+  options?: { error?: string; editAmount?: string }
+) {
+  let qrImage: string | undefined;
+  if (payment.status === 'pending') {
+    try {
+      const png = await paymentQrPng(payment.payload);
+      qrImage = `data:image/png;base64,${png.toString('base64')}`;
+      response.set('Content-Security-Policy', paymentImagePolicy);
+    } catch {
+      // Keep edit and void available if rendering the QR fails.
+      console.error('POS QR rendering failed');
+    }
+  }
+  return response.send(paymentPage(payment, { ...options, qrImage }));
+}
+
 export function createApp(origin: string, repository: PosRepository, identity: IdentityProvider) {
   const app = express();
   const cookieOptions = {
@@ -42,8 +68,7 @@ export function createApp(origin: string, repository: PosRepository, identity: I
   app.use((_request, response, next) => {
     response.set({
       'Cache-Control': 'no-store',
-      'Content-Security-Policy':
-        "default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+      'Content-Security-Policy': pagePolicy,
       'Referrer-Policy': 'same-origin',
       'X-Content-Type-Options': 'nosniff',
     });
@@ -225,10 +250,9 @@ export function createApp(origin: string, repository: PosRepository, identity: I
 
   const conflict = (response: Response, payment: Payment | undefined) => {
     if (!payment) return notFound(response);
-    const html = paymentPage(payment, {
+    return sendPaymentPage(response.status(409), payment, {
       error: 'This payment has changed. Check the current details before trying again.',
     });
-    return response.status(409).send(html);
   };
 
   const updateUnavailable = (response: Response, reference: string) =>
@@ -245,7 +269,7 @@ export function createApp(origin: string, repository: PosRepository, identity: I
   app.get('/payments/:reference', async (request, response) => {
     const payment = await paymentFor(request, response);
     if (!payment) return notFound(response);
-    return response.send(paymentPage(payment));
+    return sendPaymentPage(response, payment);
   });
 
   app.get('/payments/:reference/qr.png', async (request, response) => {
@@ -253,9 +277,7 @@ export function createApp(origin: string, repository: PosRepository, identity: I
     if (payment?.status !== 'pending') return notFound(response);
     const revision = request.query.revision;
     if (revision !== undefined && revision !== String(payment.revision)) return notFound(response);
-    return response
-      .type('png')
-      .send(Buffer.from(await bmpToPng(await renderQrPng(payment.payload))));
+    return response.type('png').send(await paymentQrPng(payment.payload));
   });
 
   app.post('/payments/:reference/amount', async (request, response) => {
@@ -270,9 +292,10 @@ export function createApp(origin: string, repository: PosRepository, identity: I
     const input = formValue(request, 'amount');
     const amount = parseAmount(input);
     if (!amount) {
-      return response
-        .status(422)
-        .send(paymentPage(payment, { error: amountError, editAmount: input }));
+      return sendPaymentPage(response.status(422), payment, {
+        error: amountError,
+        editAmount: input,
+      });
     }
     const path = `/payments/${payment.reference}`;
     if (amount === payment.amount_cents) return response.redirect(303, path);

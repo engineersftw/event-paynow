@@ -64,6 +64,12 @@ test.skipIf(!testDatabaseUrl)(
     const image = await app.get(`${path}/qr.png`, session);
     assert.equal(image.headers.get('content-type'), 'image/png');
     const bytes = Buffer.from(await image.arrayBuffer());
+    const detail = await app.get(path, session);
+    assert.equal(detail.headers.get('cache-control'), 'no-store');
+    assert.match(detail.headers.get('content-security-policy') ?? '', /img-src 'self' data:/);
+    const embeddedQr = (await detail.text()).match(/src="data:image\/png;base64,([^"]+)"/);
+    assert.ok(embeddedQr?.[1]);
+    assert.deepEqual(Buffer.from(embeddedQr[1], 'base64'), bytes);
     const { data, width, height } = PNG.sync.read(bytes);
     const payload = jsQR(Uint8ClampedArray.from(data), width, height)?.data;
     assert.ok(payload);
@@ -107,7 +113,8 @@ test.skipIf(!testDatabaseUrl)(
     assert.equal((await repo.payment(owner, reference))?.status, 'pending');
     assert.equal((await app.get(`${path}/qr.png?revision=0`, session)).status, 404);
     const editedImage = await app.get(`${path}/qr.png?revision=1`, session);
-    const editedPng = PNG.sync.read(Buffer.from(await editedImage.arrayBuffer()));
+    const editedBytes = Buffer.from(await editedImage.arrayBuffer());
+    const editedPng = PNG.sync.read(editedBytes);
     const editedPayload = jsQR(
       Uint8ClampedArray.from(editedPng.data),
       editedPng.width,
@@ -117,9 +124,11 @@ test.skipIf(!testDatabaseUrl)(
     assert.ok(editedPayload.includes(`53037025405${amount}`));
     assert.match(editedPayload, /0211\+6591234567/);
     assert.equal(paymentReferenceFromPayload(editedPayload), reference);
-    assert.match(
-      await (await app.get(path, session)).text(),
-      /Use this QR in place of any earlier copy/
+    const editedDetail = await (await app.get(path, session)).text();
+    assert.match(editedDetail, /Use this QR in place of any earlier copy/);
+    assert.equal(
+      editedDetail.match(/src="data:image\/png;base64,([^"]+)"/)?.[1],
+      editedBytes.toString('base64')
     );
     assert.ok((await (await app.get('/', session)).text()).includes(`SGD ${amount}`));
     assert.equal((await app.post('/payments', form, session)).headers.get('location'), path);
