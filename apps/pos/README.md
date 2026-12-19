@@ -2,6 +2,13 @@
 
 The POS runs as a standalone Node.js 22+ web app with PostgreSQL and Google sign-in.
 
+## Manage payments at the counter
+
+- Add an optional description of up to 120 characters when you generate a QR. The description appears in Recent payments and in the payment detail. It stays inside the POS.
+- Open a pending payment and select **Edit amount** to correct it. Use the replacement QR and confirm the credited amount in your banking app before marking the payment as received.
+- Open a pending payment and select **Void payment**, then **Confirm void**. It disappears from Recent payments and the POS retires its QR. You can still open the voided record from its original link. A copied QR cannot be revoked by the POS, and voiding cannot reverse a transfer.
+- Received payments remain in Recent payments and are closed to amount edits and voiding.
+
 ## Local environment
 
 Copy `apps/pos/env.example` to `apps/pos/.env`. The server and migration command load this optional file from the POS directory. For an extracted release, put the file beside `dist/`. Values already exported to the process take precedence. Replace the Google placeholders to sign in locally.
@@ -180,5 +187,5 @@ Use the session pooler URLs from Supabase with the correct credentials and proje
 ### Release and verify
 
 1. After merging to `main`, select **Actions → Deploy POS → Run workflow**, with `main` selected. Releases are serialized. If migration fails, the workflow stops before publishing.
-2. Check the workflow's public readiness step. On the first release, verify that the database has the POS tables and one baseline entry in `__drizzle_migrations`, then apply the [Express table grants](#create-the-express-database-login). Run the [checkout smoke test](#5-verify-before-using-the-pos-at-the-counter) to verify Google sign-in and Supabase reads and writes.
+2. Check the workflow's public readiness step. On the first release, verify that the database has the POS tables and that `__drizzle_migrations` records the baseline and subsequent migrations, then apply the [Express table grants](#create-the-express-database-login). Run the [checkout smoke test](#5-verify-before-using-the-pos-at-the-counter) to verify Google sign-in and Supabase reads and writes.
 3. If publication or readiness fails, inspect the failed stage and the Cloudflare Worker and Container logs. Correct the cause and dispatch again. Drizzle skips recorded migrations. If an app rollback is needed, redeploy the previous compatible Worker version and retain the database and migration history. Keep schema changes compatible with the serving app so it can continue to run during migration and recovery.

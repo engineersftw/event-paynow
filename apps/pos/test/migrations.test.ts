@@ -1,4 +1,6 @@
 import { readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { readMigrationFiles } from 'drizzle-orm/migrator';
 import type { Pool } from 'pg';
 import { expect, test } from 'vitest';
 import { legacySchemaFingerprint, readLegacySchemaFingerprint } from '../src/legacy-schema';
@@ -6,6 +8,7 @@ import { migrate } from '../src/migrations';
 import { testDatabase, testDatabaseUrl } from './database';
 
 const legacySql = new URL('./fixtures/001_initial.sql', import.meta.url);
+const migrationsFolder = fileURLToPath(new URL('../migrations/', import.meta.url));
 const accountId = '10000000-0000-4000-8000-000000000001';
 const submissionId = '20000000-0000-4000-8000-000000000001';
 
@@ -54,10 +57,10 @@ test.skipIf(!testDatabaseUrl)(
     expect(await fingerprint(legacy)).toBe(legacySchemaFingerprint);
     await Promise.all([migrate(fresh), migrate(fresh), migrate(legacy), migrate(legacy)]);
     await migrate(legacy);
-    expect(await fingerprint(fresh)).toBe(legacySchemaFingerprint);
+    expect(await fingerprint(legacy)).toEqual(await fingerprint(fresh));
 
     const freshJournal = await readJournal(fresh);
-    expect(freshJournal.rows).toHaveLength(1);
+    expect(freshJournal.rows).toHaveLength(readMigrationFiles({ migrationsFolder }).length);
     expect((await readJournal(legacy)).rows).toEqual(freshJournal.rows);
     expect((await legacy.query('SELECT name FROM pos_migrations')).rows).toEqual([
       { name: '001_initial.sql' },
@@ -66,6 +69,53 @@ test.skipIf(!testDatabaseUrl)(
       (await legacy.query('SELECT reference, amount_cents, status FROM payments')).rows
     ).toEqual([{ reference: 'TESTSHOPAA', amount_cents: 1250, status: 'pending' }]);
     expect((await fresh.query('SELECT reference FROM payments')).rows).toEqual([]);
+  }
+);
+
+test.skipIf(!testDatabaseUrl)(
+  'upgrades the Drizzle baseline without changing saved payments',
+  async (t) => {
+    const pool = await testDatabase(t, { applyMigrations: false });
+    const [baseline] = readMigrationFiles({ migrationsFolder });
+    for (const statement of baseline!.sql) await pool.query(statement);
+    await pool.query(
+      `CREATE TABLE __drizzle_migrations (id serial PRIMARY KEY, hash text NOT NULL, created_at bigint)`
+    );
+    await pool.query('INSERT INTO __drizzle_migrations (hash, created_at) VALUES ($1, $2)', [
+      baseline!.hash,
+      baseline!.folderMillis,
+    ]);
+    await pool.query("INSERT INTO accounts VALUES ($1, 'test', 'shopkeeper')", [accountId]);
+    await pool.query("INSERT INTO stores VALUES ($1, 'Test Store', 'mobile', '+6591234567')", [
+      accountId,
+    ]);
+    await pool.query(
+      `INSERT INTO payments (reference, owner_id, submission_id, amount_cents, merchant_name,
+       proxy_type, proxy_value, payload, status, received_by, received_at) VALUES
+       ('TESTSHOPAA', $1, $2, 1250, 'Test Store', 'mobile', '+6591234567', 'pending qr', 'pending', NULL, NULL),
+       ('TESTSHOPAB', $1, $3, 700, 'Test Store', 'mobile', '+6591234567', 'received qr', 'received', $1, now())`,
+      [accountId, submissionId, '20000000-0000-4000-8000-000000000002']
+    );
+    const originals = await pool.query('SELECT * FROM payments ORDER BY reference');
+
+    await migrate(pool);
+    await migrate(pool);
+
+    expect((await pool.query('SELECT * FROM payments ORDER BY reference')).rows).toEqual(
+      originals.rows.map((row) => ({
+        ...row,
+        description: null,
+        original_amount_cents: null,
+        revision: 0,
+        voided_at: null,
+      }))
+    );
+    await expect(
+      pool.query("UPDATE payments SET status = 'voided' WHERE reference = 'TESTSHOPAA'")
+    ).rejects.toMatchObject({ code: '23514' });
+    await expect(
+      pool.query("UPDATE payments SET voided_at = now() WHERE reference = 'TESTSHOPAB'")
+    ).rejects.toMatchObject({ code: '23514' });
   }
 );
 
@@ -84,7 +134,7 @@ test.skipIf(!testDatabaseUrl)(
 
 test.skipIf(!testDatabaseUrl)('rejects an incompatible Drizzle journal', async (t) => {
   const pool = await testDatabase(t);
-  await pool.query("UPDATE __drizzle_migrations SET hash = 'unexpected'");
+  await pool.query("UPDATE __drizzle_migrations SET hash = 'unexpected' WHERE id = 1");
   await expect(migrate(pool)).rejects.toThrow('journal does not match');
-  expect((await readJournal(pool)).rows).toMatchObject([{ hash: 'unexpected' }]);
+  expect((await readJournal(pool)).rows[0]).toMatchObject({ hash: 'unexpected' });
 });

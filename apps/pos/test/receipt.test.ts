@@ -21,8 +21,9 @@ test.skipIf(!testDatabaseUrl)(
     });
     const sale = (await repo.issue(owner, randomUUID(), 1250))!;
     const path = `/payments/${sale.reference}`;
-    const confirm = () => app.post(`${path}/receive`, {}, session);
-    assert.equal((await app.post(`${path}/receive`, {}, outsider)).status, 404);
+    const revision = { revision: String(sale.revision) };
+    const confirm = () => app.post(`${path}/receive`, revision, session);
+    assert.equal((await app.post(`${path}/receive`, revision, outsider)).status, 404);
 
     await pool.query(`CREATE FUNCTION refuse_receipt() RETURNS trigger LANGUAGE plpgsql AS $$
     BEGIN RAISE EXCEPTION 'test failure'; END $$;

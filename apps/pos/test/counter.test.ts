@@ -41,6 +41,32 @@ test.skipIf(!testDatabaseUrl)('shopkeeper completes a sale in a mobile browser',
     assert.equal(await page.getByLabel('Amount').inputValue(), '');
     await page.getByRole('link', { name: /SGD 12.50.*Received/ }).click();
     await page.getByText('Recorded by you', { exact: false }).waitFor();
+
+    await page.getByRole('link', { name: 'New sale' }).click();
+    await page.getByLabel('Amount').fill('20.00');
+    await page.getByLabel('Description (optional)').fill('Weekend order');
+    await page.getByRole('button', { name: 'Generate QR' }).click();
+    await page.getByRole('heading', { name: 'SGD 20.00' }).waitFor();
+    await page.getByText('Weekend order', { exact: true }).waitFor();
+    const editedUrl = page.url();
+    await page.getByText('Edit amount', { exact: true }).click();
+    await page.getByLabel('New amount (SGD)').fill('18.00');
+    await page.getByRole('button', { name: 'Save amount' }).click();
+    await page.getByRole('heading', { name: 'SGD 18.00' }).waitFor();
+    assert.equal(page.url(), editedUrl);
+    await qr.evaluate((element) => (element as HTMLImageElement).decode());
+    await page.getByRole('link', { name: 'Back to checkout' }).click();
+    await page.getByRole('link', { name: /SGD 18.00.*Weekend order.*Pending/ }).click();
+    await page.getByRole('link', { name: 'Void payment' }).click();
+    await page.getByRole('link', { name: 'Keep payment' }).click();
+    await page.getByRole('heading', { name: 'SGD 18.00' }).waitFor();
+    await page.getByRole('link', { name: 'Void payment' }).click();
+    await page.getByRole('button', { name: 'Confirm void' }).click();
+    await page.getByText('Voided', { exact: true }).waitFor();
+    assert.equal(await qr.count(), 0);
+    await page.getByRole('link', { name: 'New sale' }).click();
+    await page.getByRole('link', { name: /SGD 12.50.*Received/ }).waitFor();
+    assert.equal(await page.getByRole('link', { name: /Weekend order/ }).count(), 0);
   } finally {
     await browser.close();
   }
