@@ -91,11 +91,16 @@ const timestamp = new Intl.DateTimeFormat('en-SG', {
 
 export function paymentPage(
   payment: Payment,
-  { error, editAmount }: { error?: string; editAmount?: string } = {}
+  {
+    error,
+    editAmount,
+    qrImage,
+  }: { error?: string; editAmount?: string; qrImage?: string | undefined } = {}
 ) {
   const active = payment.status === 'pending';
   const reference = escapeHtml(payment.reference);
   const revision = `<input type="hidden" name="revision" value="${payment.revision}">`;
+  const qrSource = qrImage ?? `/payments/${payment.reference}/qr.png?revision=${payment.revision}`;
   return page(
     'Payment',
     `<section class="card payment">
@@ -107,7 +112,7 @@ ${payment.description ? `<p class="description">${escapeHtml(payment.description
 ${error ? `<p class="error" role="alert">${escapeHtml(error)}</p>` : ''}
 ${
   active
-    ? `<img class="payment-qr" src="/payments/${reference}/qr.png?revision=${payment.revision}" alt="Scan with a banking app to pay SGD ${formatCents(payment.amount_cents)}">
+    ? `<img class="payment-qr" src="${escapeHtml(qrSource)}" alt="Scan with a banking app to pay SGD ${formatCents(payment.amount_cents)}">
 ${payment.original_amount_cents === null ? '' : '<p class="muted">Amount updated. Use this QR in place of any earlier copy.</p>'}
 <p class="muted">Check the credited amount in your banking app before confirming.</p>
 <form method="post" action="/payments/${reference}/receive">${revision}<button class="primary">Mark as received</button></form>
