@@ -402,5 +402,6 @@ Private — not for redistribution.
 
 The storefront POS lives in `apps/pos/`. It uses its own Google OAuth client and PostgreSQL database.
 See the [POS guide](apps/pos/README.md) for local Docker startup, PostgreSQL tests, and the production deployment checklist.
+For managed hosting, see [Cloudflare Containers with Supabase](apps/pos/README.md#cloudflare-containers-with-supabase).
 Build the POS with `pnpm --filter paynow-pos build`. The deployment guide covers packaging,
 the runtime environment, migrations, and the live Google sign-in and PayNow QR checks.

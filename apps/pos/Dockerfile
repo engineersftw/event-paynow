@@ -18,6 +18,7 @@ FROM docker.io/library/node:24-alpine
 ENV NODE_ENV=production
 WORKDIR /app
 COPY --from=build --chown=node:node /release/ ./
+COPY --chown=node:node apps/pos/supabase-ca.crt /app/supabase-ca.crt
 USER node
 EXPOSE 3000
 CMD ["node", "dist/server.js"]

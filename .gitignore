@@ -4,6 +4,7 @@ dist/
 .dev.vars
 /apps/pos/.env
 /apps/pos/.env.*
+/apps/pos/.wrangler.pos.generated.json
 *.sqlite
 *.db
 *.db-journal

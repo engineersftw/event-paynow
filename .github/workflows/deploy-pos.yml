@@ -1,0 +1,72 @@
+name: Deploy POS
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-pos-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    environment: pos-production
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      POS_ORIGIN: ${{ vars.POS_ORIGIN }}
+      POS_SUPABASE_PROJECT_REF: ${{ vars.POS_SUPABASE_PROJECT_REF }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+      - name: Check release configuration
+        env:
+          GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          POS_RUNTIME_DATABASE_URL: ${{ secrets.POS_RUNTIME_DATABASE_URL }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: node apps/pos/deploy/release.mjs configure
+      - name: Build POS and check Docker
+        run: |
+          docker info --format '{{.ServerVersion}}'
+          pnpm install --frozen-lockfile
+          pnpm --filter paynow-pos build
+      - name: Apply Supabase migrations
+        env:
+          POS_MIGRATION_DATABASE_URL: ${{ secrets.POS_MIGRATION_DATABASE_URL }}
+        run: node apps/pos/deploy/release.mjs migrate
+      - name: Publish POS Worker and Container
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          POS_RUNTIME_DATABASE_URL: ${{ secrets.POS_RUNTIME_DATABASE_URL }}
+        run: |
+          POS_WORKER_SECRETS_FILE=$(mktemp "$RUNNER_TEMP/pos-worker-secrets.XXXXXX")
+          export POS_WORKER_SECRETS_FILE
+          trap 'rm -f "$POS_WORKER_SECRETS_FILE"' EXIT
+          node apps/pos/deploy/release.mjs secrets
+          unset POS_RUNTIME_DATABASE_URL GOOGLE_CLIENT_SECRET
+          pnpm --filter @event-paynow/telegram-bots exec wrangler deploy \
+            --config ../pos/.wrangler.pos.generated.json --secrets-file "$POS_WORKER_SECRETS_FILE"
+      - name: Verify public POS health
+        run: |
+          for attempt in {1..10}; do
+            status=$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' \
+              --connect-timeout 5 --max-time 10 "$POS_ORIGIN/healthz") || status=000
+            if [[ "$status" == 200 ]]; then
+              echo 'Public POS health check passed.'
+              exit 0
+            fi
+            if [[ "$attempt" != 10 ]]; then sleep 5; fi
+          done
+          echo 'Worker publication succeeded, but the public POS health check failed.' >&2
+          exit 1

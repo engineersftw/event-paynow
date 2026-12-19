@@ -54,21 +54,23 @@ Only the test database needs to run. Vitest starts its own app instances with fa
 
 Production needs a dedicated PostgreSQL database, a Google OAuth web client, and a public HTTPS URL.
 
+For a managed deployment, follow [Cloudflare Containers with Supabase](#cloudflare-containers-with-supabase). For a standalone Node host, use the steps below.
+
 ## 1. Prepare the database and domain
 
 - Create a PostgreSQL database for the POS and make it reachable from the Node host. Use the provider's TLS connection settings. The migration role needs `CREATE` on the dedicated database and permission to create objects in the target schema. Drizzle checks database-level `CREATE` even when that schema already exists. You can use a separate, less privileged role to run the server.
-- Pick the public hostname, such as `pos.example.com`, and connect it to the Node host. For a private host behind Cloudflare Tunnel, map the public hostname to the local HTTP service, such as `http://localhost:3000`. If Cloudflare proxies a public HTTPS origin, use Full (strict) with a valid origin certificate. Preserve the app's `Cache-Control: no-store` header for sign-in pages, checkout pages, and payment QR images. [Cloudflare Tunnel](https://developers.cloudflare.com/tunnel/get-started/) · [Full (strict)](https://developers.cloudflare.com/ssl/origin-configuration/ssl-modes/full-strict/) · [Cloudflare cache behavior](https://developers.cloudflare.com/cache/concepts/cache-responses/)
+- Pick the public hostname, such as `pos-paynow.engineers.sg`, and connect it to the Node host. For a private host behind Cloudflare Tunnel, map the public hostname to the local HTTP service, such as `http://localhost:3000`. If Cloudflare proxies a public HTTPS origin, use Full (strict) with a valid origin certificate. Preserve the app's `Cache-Control: no-store` header for sign-in pages, checkout pages, and payment QR images. [Cloudflare Tunnel](https://developers.cloudflare.com/tunnel/get-started/) · [Full (strict)](https://developers.cloudflare.com/ssl/origin-configuration/ssl-modes/full-strict/) · [Cloudflare cache behavior](https://developers.cloudflare.com/cache/concepts/cache-responses/)
 
 ## 2. Configure Google sign-in
 
-In Google Cloud, configure the OAuth consent screen and create a **Web application** client for this deployment. Add the exact authorized redirect URI, for example `https://pos.example.com/auth/callback`. Use the resulting client ID and secret in the app environment. [Google OAuth setup](https://developers.google.com/identity/openid-connect/openid-connect#setup)
+In Google Cloud, configure the OAuth consent screen and create a **Web application** client for this deployment. Add the exact authorized redirect URI, for example `https://pos-paynow.engineers.sg/auth/callback`. Use the resulting client ID and secret in the app environment. [Google OAuth setup](https://developers.google.com/identity/openid-connect/openid-connect#setup)
 
 ## 3. Set the environment
 
 | Variable | Value |
 | --- | --- |
 | `DATABASE_URL` | Connection string for the dedicated POS PostgreSQL database. |
-| `POS_ORIGIN` | The public HTTPS origin, such as `https://pos.example.com`, with no path or trailing slash. The app checks this origin on form submissions. |
+| `POS_ORIGIN` | The public HTTPS origin, such as `https://pos-paynow.engineers.sg`, with no path or trailing slash. The app checks this origin on form submissions. |
 | `GOOGLE_CLIENT_ID` | ID of the Google OAuth web client. |
 | `GOOGLE_CLIENT_SECRET` | Secret of the Google OAuth web client. |
 | `PORT` | HTTP listener port. Defaults to `3000`. Set it if your host assigns a port. |
@@ -117,3 +119,66 @@ pnpm --filter paynow-pos test --project integration
 ```
 
 The integration suite uses isolated PostgreSQL schemas and fake Google sign-in. GitHub Actions runs both projects in its POS job with a disposable PostgreSQL 16 service and Chromium.
+
+## Cloudflare Containers with Supabase
+
+The [Deploy POS workflow](../../.github/workflows/deploy-pos.yml) releases the POS from `main`. It builds the app, applies pending Drizzle migrations, publishes the Worker and Container, and checks `/healthz` on the public hostname. The Worker forwards requests to Express, which handles Google sign-in and connects to PostgreSQL. Use a Workers Paid account with an active Cloudflare zone for the POS hostname. [Cloudflare Containers setup](https://developers.cloudflare.com/containers/get-started/) · [Workers Custom Domains](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/)
+
+### Prepare Supabase and Google
+
+1. In the dedicated [POS PayNow project](https://supabase.com/dashboard/project/douhhywpordxaocdqvnz), open **Connect** and copy the **Session pooler** URL (port `5432`). Session mode retains the database session used by the migration advisory lock. Select a migration role that can create the application schema objects, then [create a separate login for Express](#create-the-express-database-login). Percent-encode special characters in both passwords. If you restrict database network access, allow the GitHub runner and Cloudflare Container to reach the pooler. [Supabase database connections](https://supabase.com/docs/guides/database/connecting-to-postgres)
+2. Disable **Enable Data API** in the Supabase **Data API** integration because the POS uses server-side PostgreSQL. [Disable the Data API](https://supabase.com/docs/guides/api/securing-your-api#disable-the-data-api)
+3. Use `pos-paynow.engineers.sg` as the POS hostname. In Google Cloud, create a **Web application** OAuth client and register the exact callback URL `https://pos-paynow.engineers.sg/auth/callback` for that hostname. [Google OAuth setup](https://developers.google.com/identity/openid-connect/openid-connect#setup)
+
+The workflow adds `sslmode=verify-full` to both URLs. The runner uses the checked-in [Supabase public root CA](supabase-ca.crt), which the Dockerfile also copies to `/app/supabase-ca.crt`. When Supabase rotates the trust root, replace that file with the certificate downloaded from the project's **Database Settings → SSL Configuration**, verify it, and release a new image. [Supabase TLS setup](https://supabase.com/docs/guides/database/psql)
+
+### Create the Express database login
+
+1. **Create `pos_app` before the first deploy.** Connect with `psql` as `postgres` using the project's **Connect → Session pooler** details and the Supabase CA. Run these commands in `psql`. `\password` prompts for the new password and keeps it out of command history. [Supabase `psql` guide](https://supabase.com/docs/guides/database/psql) · [PostgreSQL password command](https://www.postgresql.org/docs/current/app-psql.html#APP-PSQL-META-COMMAND-PASSWORD)
+
+   ```sql
+   CREATE ROLE pos_app LOGIN;
+   GRANT CONNECT ON DATABASE postgres TO pos_app;
+   GRANT USAGE ON SCHEMA public TO pos_app;
+   \password pos_app
+   ```
+
+2. **Set `POS_RUNTIME_DATABASE_URL`** as a secret in the GitHub `pos-production` environment. Replace `<POOLER_HOST>` with the hostname from **Connect → Session pooler** and `<ENCODED_PASSWORD>` with the percent-encoded `pos_app` password. Keep the migration credentials in `POS_MIGRATION_DATABASE_URL`. [Supabase database roles](https://supabase.com/docs/guides/database/postgres/roles)
+
+   ```text
+   postgresql://pos_app.douhhywpordxaocdqvnz:<ENCODED_PASSWORD>@<POOLER_HOST>:5432/postgres
+   ```
+
+3. **Grant table access after the first migration succeeds.** Run the following as the table owner before testing Google sign-in and checkout. These commands assume the migrations use `public`. If they use another schema, grant `USAGE` there, adjust the table names below, and set the runtime role's default schema to match the migration role's. Update the grants when migrations introduce new tables.
+
+   ```sql
+   GRANT SELECT ON public.accounts, public.stores, public.payments,
+     public.login_attempts, public.sessions TO pos_app;
+
+   GRANT INSERT, UPDATE ON public.accounts, public.stores, public.payments TO pos_app;
+
+   GRANT INSERT, DELETE ON public.login_attempts, public.sessions TO pos_app;
+   ```
+
+### Configure the GitHub environment
+
+Create a `pos-production` GitHub environment and restrict deployments to the `main` branch. Add these environment variables and secrets. [GitHub environments](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments)
+
+| Name | Kind | Value |
+| --- | --- | --- |
+| `POS_ORIGIN` | Variable | `https://pos-paynow.engineers.sg` with no port, path, or trailing slash. |
+| `POS_SUPABASE_PROJECT_REF` | Variable | The project ref from the POS project dashboard URL. |
+| `GOOGLE_CLIENT_ID` | Variable | Google OAuth web client ID. |
+| `GOOGLE_CLIENT_SECRET` | Secret | Google OAuth web client secret. |
+| `POS_MIGRATION_DATABASE_URL` | Secret | Supabase session pooler URL for the migration role. |
+| `POS_RUNTIME_DATABASE_URL` | Secret | Supabase session pooler URL for the restricted Express login. |
+| `CLOUDFLARE_ACCOUNT_ID` | Secret | Cloudflare account that owns the Worker and the Container deployment. |
+| `CLOUDFLARE_API_TOKEN` | Secret | API token scoped to the account and zone, with the permissions to publish the Worker, push and deploy Containers, and attach the Custom Domain. |
+
+Use the session pooler URLs from Supabase with the correct credentials and project suffix. The workflow selects the local and container CA paths automatically. Wrangler derives the route from `POS_ORIGIN` and passes only the runtime database URL and Google client secret to the Worker as secrets. The Cloudflare token needs permission to create the Worker on the first deploy and `Workers Routes Write` for the Custom Domain's zone. [Cloudflare Containers deployment](https://developers.cloudflare.com/containers/guides/deploy/) · [Workers permissions](https://developers.cloudflare.com/workers/authorization/workers/) · [Cloudflare Worker secrets](https://developers.cloudflare.com/workers/configuration/secrets/)
+
+### Release and verify
+
+1. After merging to `main`, select **Actions → Deploy POS → Run workflow**, with `main` selected. Releases are serialized. If migration fails, the workflow stops before publishing.
+2. Check the workflow's public readiness step. On the first release, verify that the database has the POS tables and one baseline entry in `__drizzle_migrations`, then apply the [Express table grants](#create-the-express-database-login). Run the [checkout smoke test](#5-verify-before-using-the-pos-at-the-counter) to verify Google sign-in and Supabase reads and writes.
+3. If publication or readiness fails, inspect the failed stage and the Cloudflare Worker and Container logs. Correct the cause and dispatch again. Drizzle skips recorded migrations. If an app rollback is needed, redeploy the previous compatible Worker version and retain the database and migration history. Keep schema changes compatible with the serving app so it can continue to run during migration and recovery.
