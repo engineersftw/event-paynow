@@ -15,20 +15,22 @@ This file describes the project structure, conventions, and development workflow
 - Drizzle ORM for database access
 - Pure-JS QR rendering (qrcode-generator + custom BMP builder)
 
+**Workspace:** a pnpm workspace (`apps/*`, `libs/*`). `apps/telegram-bots` is the Worker + Pages code above; `apps/pos` (`paynow-pos`) is a standalone Node 22+ Express 5 PayNow point of sale (Google sign-in via openid-client, PostgreSQL via Drizzle, migrations in `apps/pos/migrations/`, deploy guide in `apps/pos/README.md`, not deployed by `deploy.yml`); `libs/paynow-qr` is the shared QR package. Root `build`, `test`, `dev` and `deploy` scripts only forward to the bots; build and test the POS with `pnpm --filter paynow-pos build|test` (its integration tests need `POS_TEST_DATABASE_URL`; CI runs them in the `pos` job).
+
 ## Architecture
 
-See `docs/architecture.md` for full details. Key components:
+See `docs/architecture.md` for full details. Bot paths under `src/`, `test/`, `drizzle/`, `scripts/`, and `web/` in this guide are relative to `apps/telegram-bots/`. Workspace commands run from the repository root. Key components:
 
 - `src/worker.ts` — Fetch handler, routing
 - `src/bot.ts` — grammY bot factory, webhook handler
-- `scripts/explainer/` — `npm run video` renders the explainer video into the gitignored `out/explainer/` (scenes page + `captions.json`; frames piped to ffmpeg; Playwright + ffmpeg required, run by hand, never in CI; the CC0 music slice is described in `music.json`, fetched into `out/` and mixed in, `--silent` skips it)
+- `scripts/explainer/` — `pnpm run video` renders the explainer video into the gitignored `out/explainer/` (scenes page + `captions.json`; frames piped to ffmpeg; Playwright + ffmpeg required, run by hand, never in CI; the CC0 music slice is described in `music.json`, fetched into `out/` and mixed in, `--silent` skips it)
 - `src/commands/stats-handler.ts` + `src/db/usage-repository.ts` — the hidden `/stats` command (private chats, Telegram ids listed in the `STATS_USER_IDS` secret; silent for everyone else) and its read-only usage queries
 - `src/commands/closed-request.ts` — what the Simple and Event bots say when someone taps a button of a conversation that is no longer open (`closedRequestTap`: a popup that stays until dismissed, `closedRequestText` naming the command and `DEFAULT_IDLE_MINUTES` from `src/worker/conversation-do.ts`, and the buttons removed from the tapped message; the Event bot's `/init`, `/end_event` and `/edit_event` keep replacing the message text and also answer the popup) and the two hints for typed text with no conversation open; the Split bot has its own inline copy; buttons that read stored data (the payments list, payment actions) have no expiry and are untouched
 - `src/simple-bot.ts` + `src/commands/simple-handler.ts` — Simple_PayNow_Bot (QR-only; stores no payee, amount, description or identity, only anonymous daily counts in `usage_counters` via `src/db/usage-repository.ts`), `POST /webhook/simple` with `SIMPLE_BOT_TOKEN` / `SIMPLE_WEBHOOK_SECRET` (secrets) and `SIMPLE_BOT_USERNAME` (var); its DO key is `simple-<id>`, flow `simple`; private chats only; ends in a Confirm / Cancel summary before the QR; the route is 404 until configured
 - `src/commands/split-stats-handler.ts` — Split_PayNow_Bot's hidden `/stats` (same `STATS_USER_IDS` list and rules as the Event bot's; counters `split_*` in `usage_counters`, read by `D1UsageRepository.splitSnapshot()`)
 - `src/split-app/` — the Split bot's Mini App for the claim organiser, served by the Worker (`GET /split-app` page with a nonce CSP, `GET /split-app/api/state` and `POST /split-app/api/claim`; `src/access/init-data.ts` verifies Telegram's signed launch data with `SPLIT_BOT_TOKEN`; the chat comes from the signed `start_param` (`<chatId>_<topicId>`), and only the owner of that chat's open CLAIM conversation is served; 404 until `SPLIT_APP_NAME` (var, the BotFather app short name) and the token are set); it reads and writes the claims through `src/commands/split-claims.ts` (`applyClaim`, `claimText`, `claimButtons`, `mutateClaimsOn`, the `ifRev` conditional write the chat taps use too) and edits the claim message with a plain grammY `Api`; `POST /split-app/api/done` closes the claiming through a synthetic grammY `Context` (`src/split-app/context.ts`) and `SplitCommandHandler.closeClaimingFor`, the same `closeClaiming` the chat's Done tap runs; keep this folder free of imports from `src/web/` (the Worker deploy filter excludes it)
 - `src/split-bot.ts` + `src/commands/split-handler.ts` + `src/commands/split-math.ts` — Split_PayNow_Bot (equal split with a QR for one share rounded up to the cent, or custom amounts per person with leftover handling and one QR per distinct amount; commands `/split_even` (even, starts with `mode: 'equal'`) and `/split_custom` (starts with `mode: 'custom'`); there is no Equally / Custom amounts question, `/split` is not a command, `/start` replies with `SPLIT_HELP`, and Amend → Split keeps the kind of split; keeps nothing in the database but the anonymous daily counts (a QR waits in the send queue only until it is posted; `@mentions` are just names); `/split_receipt` reads a receipt photo through `src/receipt-reader.ts` (Workers AI `AI` binding, `RECEIPT_MODEL`, a `ReceiptReader` interface the tests fake), `src/commands/receipt.ts` validates the scan (`parseScan`), parses `1,3 Ann` style assignments and shares GST/service charge pro rata, each person's exact share (`exactShare`, BigInt fractions) rounded UP to the cent so the amounts may add up to a few cents over the receipt total (entries carry `exact`, the unrounded dollars to three decimals, which the summary shows as "rounded up from"; the organiser's own share is kept as `own` in the context) (`missingCents`/`receiptWarnings` find items a scan dropped, which the user can add back at the review with `parseAddedItems`) (items nobody was given are settled by the organiser: split evenly between those named, or covered by them), and the result flows into the custom split; a voice note at the assignment step, offered as a button on the how-to-share-out menu (`HOW`, shown when `askHow` is set at Use this: a group or voice available; `split_how:voice` sets `assignHow: 'voice'`, which only changes the `ASSIGN` prompt; `split_how:retype` goes back to typing; a voice note sent at `HOW` counts as choosing voice) (`src/voice-reader.ts`, a `VoiceReader` interface the tests fake; Workers AI speech model `VOICE_MODEL`, then the `RECEIPT_MODEL` text call writes the typed lines; `handleVoice` shows what it heard and the lines with a `split_voice:use` button, pending lines kept as `voice` in the DO context only at step ASSIGN, applied through `readAnswer('assign', …)` on the tap; 60 s / 1 MB limits; audio and heard text never stored or logged); photos are never stored (a receipt photo or voice note is read in the background by `SplitAiWorkflow` (`src/split-ai-workflow.ts`, binding `SPLIT_AI_WORKFLOW`; `src/split-ai-job.ts` holds the read both paths share): `handlePhoto` / `handleVoice` post the notice, record `pendingJob` in the DO context and start an instance `split-<update_id>` with ids only; step `read` (2 min, 2 retries) stores the checked result in the DO (`/job/store`) and returns a status only, step `deliver` takes it once (`/job/take`, only while the same job and step are still current) and calls `deliverScan` / `deliverVoice`; no Workflow binding or a failed start means the old inline read) (every QR is posted in the chat through the `split-qr-sends` Cloudflare Queue (`src/split-qr-queue.ts`: one message per QR, retried on 429 and temporary errors, a notice naming any QR finally not sent; direct sends when the queue is missing or refuses), one per distinct amount with the names; nothing is sent by direct message, and the bot remembers no usernames or ids: there is no `/forget` and no `/start claim_<token>`); every split starts by asking the payee (`nextNeed` puts it first, then the total, then the description, which a receipt's merchant fills in on Skip so every QR carries it; `/split_receipt` keeps `entry: 'receipt'` so the photo follows) (the organiser's own amount, `own` or the left-out remainder, is always one more payer in the chat); every answer goes into the DO context and `nextNeed` decides what is still missing, so the first run, the summary's Amend button and edited answer messages (`edited_message:text`, found through the recorded `answerMsgs`) share the same rules; only the latest summary message can be confirmed; in a group the organiser can let everyone claim items (`HOW`/`CLAIM` steps, any member may tap `split_claim:<i>`, writes use the DO's `rev`/`ifRev` check, and the one-hour `idleMs` applies while claiming (otherwise 30 minutes, `IDLE_MINUTES`; a tap on a button of a split that is no longer open gets a popup and loses its buttons, `expiredTap`, and a typed answer in a private chat with no split open gets one hint, `NO_SPLIT_OPEN`); the organiser's tap on an item claims it for them like any member's, and everything else the organiser changes (assign to someone else, typed people with negative ids, N ways, remove all) is done in the Mini App (`src/split-app/`); an old `split_who:*` button answers "That menu is gone. Use Edit in app."; a member can take their own QR early with `split_claim:qr`, which locks their items and fixes their amount in `served`)), `POST /webhook/split` with `SPLIT_BOT_TOKEN` / `SPLIT_WEBHOOK_SECRET` (secrets) and `SPLIT_BOT_USERNAME` (var); DO key `split-<id>`, flow `split`; private chats and groups (group: owner-only answers via the DO owner stamp, force-reply prompts so privacy mode can stay on, member-count button, payee masked and its message deleted if allowed); the route is 404 until configured
-- `src/sgqr/` — SGQR payload builder (TLV + CRC16, runtime-agnostic)
+- `libs/paynow-qr/` — Shared PayNow QR package for the Worker, Pages, POS and explainer
 - `src/db/schema.ts` — Drizzle table definitions
 - `src/db/repository.ts` — Repository layer (Drizzle queries)
 - `src/index.ts` — Worker entry + ChatSessionDO export
@@ -37,20 +39,22 @@ See `docs/architecture.md` for full details. Key components:
 
 ## Development Commands
 
+Install from the root with `pnpm install --frozen-lockfile` using the version pinned in `package.json`.
+
 ```bash
-npm run build          # TypeScript type-check (tsc --noEmit)
-npm run lint           # Biome lint (no writes)
-npm run format         # Biome format --write
-npm run check          # Biome lint + format + import-organize verification
-npm run check:fix      # Biome check --write (safe autofixes; add --unsafe manually if needed)
-npm test               # Run all vitest tests (both pools)
-npx vitest run --project node      # Node-pool tests only
-npx vitest run --project workers   # Workers-pool tests only
-npm run dev            # wrangler dev (local Worker)
-npm run deploy         # wrangler deploy (production)
-npm run web:dev        # Pages dev server for the web admin page (web/)
-npm run web:deploy     # Pages deploy (normally done by GitHub Actions from main)
-npm run db:generate    # drizzle-kit generate (create SQL migrations)
+pnpm run build          # TypeScript type-check (tsc --noEmit)
+pnpm run lint           # Biome lint (no writes)
+pnpm run format         # Biome format --write
+pnpm run check          # Biome lint + format + import-organize verification
+pnpm run check:fix      # Biome check --write (safe autofixes; add --unsafe manually if needed)
+pnpm test               # Run all vitest tests (both pools)
+pnpm test --project node      # Node-pool tests only
+pnpm test --project workers   # Workers-pool tests only
+pnpm run dev            # wrangler dev (local Worker)
+pnpm run deploy         # wrangler deploy (production)
+pnpm run web:dev        # Pages dev server for the web admin page (web/)
+pnpm run web:deploy     # Pages deploy (normally done by GitHub Actions from main)
+pnpm run db:generate    # drizzle-kit generate (create SQL migrations)
 ```
 
 ## Testing Strategy
@@ -138,6 +142,12 @@ This project uses OpenSpec for change management. All changes are archived:
 70. `embed-reference-in-qr` (5 tasks) — archived 2026-11-17
 71. `remove-web-admin-pay-button` (5 tasks) — archived 2026-11-17
 72. `rename-split-to-split-even` (8 tasks) — archived 2026-11-23
+73. `add-paynow-pos` (8 tasks) — archived 2026-12-12
+74. `adopt-pnpm-workspaces` (6 tasks) — archived 2026-12-13
+75. `extract-paynow-qr-library` (8 tasks) — archived 2026-12-13
+76. `consolidate-telegram-bots-workspace` (6 tasks) — archived 2026-12-13
+77. `move-pos-into-apps` (4 tasks) — archived 2026-12-13
+78. `align-pos-tooling-with-bots` (6 tasks) — archived 2026-12-13
 
 **Workflow commands:**
 
@@ -152,36 +162,36 @@ This project uses OpenSpec for change management. All changes are archived:
 - `design.md` — Technical design decisions
 - `tasks.md` — Implementation checklist
 
-**Main specs:** `openspec/specs/<capability>/spec.md` (20 capabilities)
+**Main specs:** `openspec/specs/<capability>/spec.md` (21 capabilities)
 
 ## Key Design Decisions
 
 1. **SGQR payload builder is runtime-agnostic** — No Node APIs, runs in both vitest and Workers isolate. CRC16-CCITT-FALSE, uppercase hex, computed over payload + "6304".
-2. **QR rendering uses BMP in Workers, PNG in Node** — `qrcode-generator` is pure JS (works in Workers), outputs BMP via custom builder. Node tests use `qrcode` + `pngjs` + `jsqr` for PNG round-trip verification. QR codes overlay the PayNow logo (1-bit mask in `src/sgqr/paynow-logo.ts`, generated by `scripts/generate-paynow-logo.mjs`) in the center using error correction level H (30% recovery). Every QR sent to Telegram (Event, Simple and Split bots, and the web pages' chat post and direct message) is a PNG: bots call `qrPhoto` (`src/commands/qr-photo.ts`), the Pages code passes `bmpToPng` output to `postPaymentQr` / `sendPaymentDm`; only the Split bot uses a send queue. `renderQrPng(payload, lines)` also appends a text band below the QR (anti-aliased DejaVu Sans glyph atlas in `src/sgqr/font-atlas.ts`, laid out by `text-band.ts`; non-ASCII → `?`, long lines shortened with an ellipsis by measured width). The atlas is generated by `scripts/generate-font.py` and committed; the web admin page uses the bot logo (`web/public/logo.png`), not the QR carrying the payment/payback details; names only, never PayNow numbers.
+2. **QR rendering uses BMP in Workers, PNG in Node** — `qrcode-generator` is pure JS (works in Workers), outputs BMP via custom builder. Node tests use `qrcode` + `pngjs` + `jsqr` for PNG round-trip verification. QR codes overlay the PayNow logo (1-bit mask in `libs/paynow-qr/src/paynow-logo.ts`, generated by `libs/paynow-qr/scripts/generate-paynow-logo.mjs`) in the center using error correction level H (30% recovery). Every QR sent to Telegram (Event, Simple and Split bots, and the web pages' chat post and direct message) is a PNG: bots call `qrPhoto` (`src/commands/qr-photo.ts`), the Pages code passes `bmpToPng` output to `postPaymentQr` / `sendPaymentDm`; only the Split bot uses a send queue. `renderQrPng(payload, lines)` also appends a text band below the QR (anti-aliased DejaVu Sans glyph atlas in `libs/paynow-qr/src/font-atlas.ts`, laid out by `text-band.ts`; non-ASCII → `?`, long lines shortened with an ellipsis by measured width). The atlas is generated by `libs/paynow-qr/scripts/generate-font.py` and committed; the web admin page uses the bot logo (`web/public/logo.png`), not the QR carrying the payment/payback details; names only, never PayNow numbers.
 3. **Conversation state lives in Durable Objects** — Per-chat DO holds FSM state, 10-min alarm expiry, survives cold starts and deploys. The `alarm()` lifecycle method is required by workerd (not a fetch route).
 4. **Drizzle ORM over D1** — Schema in `src/db/schema.ts`, migrations in `drizzle/`, repository layer abstracts queries behind infra-neutral interfaces. The migration history is squashed into one baseline, `drizzle/0000_initial_schema.sql` (the schema of the original migrations 0000 to 0008, verified identical): **never rename it**, because the live D1 database recorded that file name as applied and would try to run a renamed file again; new migrations start at `0001` (the query indexes are `0004`, declared in `schema.ts` as well so `drizzle-kit generate` does not drop them). The status CHECK constraints (`events`, `payments`, `paybacks`) live only in the SQL, not in `schema.ts`, so `drizzle-kit generate` does not know them and any table rebuild must be hand-written with its CHECKs.
 5. **Secret validation before bot creation** — Webhook handler validates `X-Telegram-Bot-Api-Secret-Token` against the separate `TELEGRAM_WEBHOOK_SECRET` binding before instantiating grammY bot.
 6. **Inline-button UX pattern** — Confirm/cancel steps use `InlineKeyboard` with callback data instead of text input. Outcomes update the original message in place via `editMessageText` (no extra chat bubbles). Payment QR photos carry ✓ Received / ✖ Void (no Payback — paybacks need a received payment); payback QR photos carry ✓ Sent / ✖ Cancel. Received, Void, Sent and Cancel replace the photo with a text status line.
 7. **Payback bounds count pending + sent** — `SUM(paybacks)` excluding `cancelled`, inside a single D1 batch via compare-and-set guarded INSERT. Cancelling a pending payback releases its amount.
 8. **Biome for lint + format** — Single quotes, 2-space indent, 100-col line width, semicolons, es5 trailing commas.
-9. **npm audit: 0 vulnerabilities** — zod 4.6.7, drizzle-orm 0.45.4, vitest 5.1, wrangler 4.159, drizzle-kit 0.31, eslint 10; overrides force minimatch ≥11 and esbuild ≥0.25.
-10. **D1 binding: `paynow_db`** — renamed from `DB`; `migrations_dir = "drizzle"` in wrangler.toml.
+9. **Dependency overrides** — zod 4.6.7, drizzle-orm 0.45.4, vitest 5.1, wrangler 4.159, drizzle-kit 0.31, eslint 10; overrides force minimatch ≥11 and esbuild ≥0.25.
+10. **D1 binding: `paynow_db`** — renamed from `DB`; `migrations_dir = "drizzle"` in `apps/telegram-bots/wrangler.toml`.
 11. **GitHub Actions CI** — Two jobs (checks + tests) on PRs and main pushes; branch protection on main (2 required checks, linear history, enforce admins).
-12. **Deploys run from GitHub Actions on main** — `.github/workflows/deploy.yml` diffs the push and deploys the Worker (`src/` except `src/web/`, `wrangler.toml`, `package*.json`, `tsconfig.json`) and/or Pages (`web/`, `src/{web,db,sgqr,payments,access}/`, `src/commands/payer-label.ts`, `package*.json`, `tsconfig.json` — everything the Pages Function bundles; when the Function starts importing a new `src/` folder, add it to the filter) only when their files changed; run it manually to deploy both. Needs repo secrets `CLOUDFLARE_API_TOKEN` + `CLOUDFLARE_ACCOUNT_ID`. A `migrate` job runs `wrangler d1 migrations apply paynow-db --remote` when `drizzle/` changed, before the Worker and Pages deploys (they are skipped if it fails), so migrations must be backward compatible. `npm run deploy` / `web:deploy` remain for manual use from main.
+12. **Deploys run from GitHub Actions on main** — `.github/workflows/deploy.yml` diffs the push and deploys the Worker (`src/` except `src/web/`, `wrangler.toml`, `package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `libs/paynow-qr/`, `tsconfig.json`) and/or Pages (`web/`, `src/{web,db,payments,access}/`, `src/commands/payer-label.ts`, `package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `libs/paynow-qr/`, `tsconfig.json` — everything the Pages Function bundles; when the Function starts importing a new `src/` folder, add it to the filter) only when their files changed; run it manually to deploy both. Needs repo secrets `CLOUDFLARE_API_TOKEN` + `CLOUDFLARE_ACCOUNT_ID`. A `migrate` job runs `wrangler d1 migrations apply paynow-db --remote` when `drizzle/` changed, before the Worker and Pages deploys (they are skipped if it fails), so migrations must be backward compatible. `pnpm run deploy` / `web:deploy` remain for manual use from main.
 
 ## Conventions
 
 - **Biome for lint + format** — single quotes, 2-space indent, 100-col line width,
   semicolons, es5 trailing commas; `style/noNonNullAssertion` off (the `ctx.chat!` /
   `calls[0]!` pattern is deliberate under strict + `noUncheckedIndexedAccess`);
-  `noExplicitAny` off in `test/**` (mock casts). Run `npm run check` before committing.
+  `noExplicitAny` off in `test/**` (mock casts). Run `pnpm run check` before committing.
 - **Keep README.md current** — update it in the same change when something significant changes: bot commands or user-facing features, setup/deploy steps, environment variables or secrets, workflows (CI/deploy), or the project structure. Also refresh the `/help` text, the BotFather command list and the specs count it mentions.
 - **Strict TypeScript** — `strict: true`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`
 - **ESM modules** — `"type": "module"` in package.json
-- **Integer cents for amounts** — Never floats. `parseAmount` / `formatCents` in `src/sgqr/amount.ts`.
+- **Integer cents for amounts** — Never floats. `parseAmount` / `formatCents` in `libs/paynow-qr/src/amount.ts`.
 - **Proxy validation is format-only** — Mobile: `+65XXXXXXXX` (6/8/9 prefix). UEN: 9–13 alphanumeric.
 - **Infra-neutral interfaces** — Service layer depends on repository interfaces, not Drizzle types.
-- **No Node APIs in core** — `src/sgqr/` must run in Workers isolate.
+- **No Node APIs in the portable QR API** — `@event-paynow/paynow-qr` runs in the Workers isolate. Only the explainer and Node tests use the `/node` export.
 - **Names in messages** — captions and the text lines that replace photos carry the payer name only (`Payer: <name>` / `To: <name>`, segment omitted when unknown) and never a PayNow number, because they get forwarded; owner-facing messages show `Name (proxy)`. A payback recipient has a name only if its proxy equals the payment's stored payer (`recipientName()` in `src/commands/payer-label.ts`). Use `payerLabel` (Markdown-escaped) only with `parse_mode: 'Markdown'`, `plainPayerLabel` otherwise.
 
 ## Code Review
@@ -324,7 +334,7 @@ owner; any failure denies. The API returns payer names only, never PayNow number
 payments are listed but excluded from totals. Admins can also pay received payments back from the page:
 `POST /api/events/:ref/payments/:paymentRef/paybacks` (via the shared `createPaybackFor` in
 `src/db/payback-service.ts`, same validation and transactional bound as the bot), `GET .../paybacks/:ref/qr`
-(PNG from `bmpToPng` in `src/sgqr/png.ts`) and `POST .../paybacks/:ref/sent|cancel`
+(PNG from `bmpToPng` in `libs/paynow-qr/src/png.ts`) and `POST .../paybacks/:ref/sent|cancel`
 (pending-only CAS). Every POST must be same-origin JSON, then session → event → live admin check; the actor id
 is recorded in the audit columns (`payments.received_by` / `voided_by` / `checked_in_by`, `paybacks.created_by` / `sent_by` /
 `cancelled_by`, written in the same guarded UPDATE so a lost race records nobody). Payment requests are created
@@ -334,7 +344,7 @@ the QR comes from `GET .../payments/:ref/qr` and is also posted to the event's c
 (`src/web/telegram.ts`, direct `sendPhoto` with the bot token, `posted: false` on failure — the payment is kept),
 and pending payments are settled with `POST .../payments/:ref/received|void` (pending-only CAS, so web and
 Telegram taps have one winner; the chat message keeps stale buttons, which the bot already answers).
-Type-checked by `tsc -p web` (part of `npm run build`).
+Type-checked by `tsc -p web` (part of `pnpm run build`).
 Pages secrets: `TELEGRAM_BOT_TOKEN`, `SESSION_SECRET`; the Login Widget needs BotFather `/setdomain`.
 
 ## Command Handlers

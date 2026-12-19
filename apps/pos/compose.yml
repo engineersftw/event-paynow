@@ -1,0 +1,53 @@
+services:
+  app:
+    build:
+      context: ../..
+      dockerfile: apps/pos/Dockerfile
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://pos_dev:pos_dev@db:5432/paynow_pos
+      POS_ORIGIN: "${POS_ORIGIN:-http://localhost:3000}"
+      PORT: "${PORT:-3000}"
+      GOOGLE_CLIENT_ID: "${GOOGLE_CLIENT_ID:-}"
+      GOOGLE_CLIENT_SECRET: "${GOOGLE_CLIENT_SECRET:-}"
+    ports:
+      - "127.0.0.1:${PORT:-3000}:${PORT:-3000}"
+    command: ["sh", "-c", "node dist/migrate.js && exec node dist/server.js"]
+
+  db:
+    image: docker.io/library/postgres:16-alpine
+    environment:
+      POSTGRES_USER: pos_dev
+      POSTGRES_PASSWORD: pos_dev
+      POSTGRES_DB: paynow_pos
+    ports:
+      - "127.0.0.1:5434:5432"
+    volumes:
+      - pos-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "pos_dev", "-d", "paynow_pos"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+  test-db:
+    profiles: ["test"]
+    image: docker.io/library/postgres:16-alpine
+    environment:
+      POSTGRES_USER: pos_test
+      POSTGRES_PASSWORD: pos_test
+      POSTGRES_DB: paynow_pos_test
+    ports:
+      - "127.0.0.1:5435:5432"
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "pos_test", "-d", "paynow_pos_test"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  pos-data:

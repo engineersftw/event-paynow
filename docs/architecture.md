@@ -1,5 +1,7 @@
 # Architecture
 
+The Worker and Pages project live in `apps/telegram-bots/`. Paths to their source, tests, and migrations in this document are relative to that folder.
+
 ## System Overview
 
 ```
@@ -74,7 +76,7 @@
 │  └──────────────────────────────────────────────────────────┘  │
 │                                                                  │
 │  ┌──────────────────────────────────────────────────────────┐  │
-│  │         SGQR Builder (src/sgqr/)                         │  │
+│  │         SGQR Builder (libs/paynow-qr/)                         │  │
 │  │  • TLV encoder (EMVCo format)                            │  │
 │  │  • CRC16-CCITT-FALSE checksum                            │  │
 │  │  • PayNow template builder (tags 00-63)                  │  │
@@ -341,20 +343,18 @@ paybacks (
 - `events(chat_id, topic_id)` - Fast event lookup by chat
 - `events(ref)` - Fast event by reference
 
-### SGQR Builder (src/sgqr/)
+### Shared PayNow QR package
 
-**Role**: Generate valid SGQR PayNow QR codes
+The Worker, Pages and POS generate SGQR images through `@event-paynow/paynow-qr`. The explainer uses the separate `/node` renderer.
 
-**Components**:
-
-- **TLV encoder** (`index.ts`): Encodes EMVCo TLV fields
-- **CRC16 calculator** (`index.ts`): CRC16-CCITT-FALSE checksum
+- **TLV encoder** (`tlv.ts`): Encodes EMVCo TLV fields
+- **CRC16 calculator** (`tlv.ts`): CRC16-CCITT-FALSE checksum
 - **PayNow template builder** (`paynow.ts`): Builds tag 26 (PayNow merchant account); for an event payment `createPaymentRequest` sets the bill number (62.01, the field banks show the payee) to the payment reference followed by the event name, cut at 25 characters, and keeps the reference in 26.05 for check-in
 - **Amount parser** (`amount.ts`): Converts dollars to integer cents
 - **Proxy validation** (`proxy-validation.ts`): Validates mobile/UEN format
 - **Ref generator** (`proxy-validation.ts`): 10-char base32 reference
-- **QR renderer** (`qr-render.ts`): Renders QR as BMP (Workers) or PNG (Node); overlays the PayNow logo in the center (EC level H); `renderQrPng(payload, lines)` appends a white text band below the QR with the payment details
-- **Text band** (`text-band.ts`, `font-atlas.ts`): anti-aliased proportional DejaVu Sans glyphs (pre-rendered by `scripts/generate-font.py`) for that band; non-ASCII draws as `?`, long lines are shortened with an ellipsis by measured width
+- **QR renderer** (`qr-render.ts`): Renders QR as BMP on both runtimes; overlays the PayNow logo in the center (EC level H); `renderQrPng(payload, lines)` appends a white text band below the QR with the payment details
+- **Text band** (`text-band.ts`, `font-atlas.ts`): anti-aliased proportional DejaVu Sans glyphs (pre-rendered by `libs/paynow-qr/scripts/generate-font.py`) for that band; non-ASCII draws as `?`, long lines are shortened with an ellipsis by measured width
 
 **Key behavior**: Runtime-agnostic - no Node APIs, runs in both vitest and Workers isolate.
 
@@ -492,30 +492,30 @@ Handler renders the payback QR (payer as payee proxy) and sends it with ✓ Sent
 
 1. Cloudflare account with Workers paid plan ($5/month)
 2. Telegram bot token from @BotFather
-3. Wrangler CLI installed (`npm install -g wrangler`)
+3. Workspace dependencies installed (`pnpm install --frozen-lockfile`)
 
 ### Initial Setup
 
 ```bash
 # 1. Authenticate with Cloudflare
-wrangler login
+pnpm --dir apps/telegram-bots exec wrangler login
 
 # 2. Create D1 database
-wrangler d1 create paynow-db
+pnpm --dir apps/telegram-bots exec wrangler d1 create paynow-db
 # Note the database_id from output
 
 # 3. Update wrangler.toml with database_id
 # Edit line: database_id = "<your-database-id>"
 
 # 4. Apply database migrations
-wrangler d1 migrations apply paynow-db
+pnpm --dir apps/telegram-bots exec wrangler d1 migrations apply paynow-db
 
 # 5. Set bot token as secret
-wrangler secret put TELEGRAM_BOT_TOKEN
+pnpm --dir apps/telegram-bots exec wrangler secret put TELEGRAM_BOT_TOKEN
 # Paste your bot token when prompted
 
 # 6. Deploy worker
-wrangler deploy
+pnpm run deploy
 
 # 7. Set webhook URL in Telegram
 # URL: https://<worker-name>.<subdomain>.workers.dev/webhook
@@ -526,15 +526,15 @@ wrangler deploy
 
 Pushes to `main` deploy automatically through `.github/workflows/deploy.yml`, which diffs the push and deploys:
 
-- the **Worker** when `src/` (except `src/web/`), `wrangler.toml`, `package*.json` or `tsconfig.json` change
-- the **Pages app** when `web/`, `src/{web,db,sgqr,payments,access}/`, `src/commands/payer-label.ts`, `package*.json` or `tsconfig.json` change (everything the Pages Function bundles)
+- the **Worker** when `src/` (except `src/web/`), `wrangler.toml`, `libs/paynow-qr/`, the root package and pnpm files, or `tsconfig.json` change
+- the **Pages app** when `web/`, `src/{web,db,payments,access}/`, `src/commands/payer-label.ts`, `libs/paynow-qr/`, the root package and pnpm files, or `tsconfig.json` change (everything the Pages Function bundles)
 
 It needs the repo secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`, can be run by hand to deploy both, and runs `wrangler d1 migrations apply paynow-db --remote` first when `drizzle/` changed (the Worker and Pages deploys wait for it and are skipped if it fails, so migrations must be backward compatible). Manual deploys from `main`:
 
 ```bash
-npm run deploy        # Worker
-npm run web:deploy    # Pages
-wrangler deployments rollback   # roll the Worker back
+pnpm run deploy        # Worker
+pnpm run web:deploy    # Pages
+pnpm --dir apps/telegram-bots exec wrangler deployments rollback   # roll the Worker back
 ```
 
 ### Environment Variables
@@ -583,16 +583,16 @@ See `docs/testing.md` for details.
 
 ```bash
 # Run all tests
-npm test
+pnpm test
 
 # Run Node pool only
-npx vitest run --project node
+pnpm test --project node
 
 # Run Workers pool only
-npx vitest run --project workers
+pnpm test --project workers
 
 # Watch mode
-npm run test:watch
+pnpm run test:watch
 ```
 
 ## Security Considerations
@@ -653,10 +653,10 @@ npm run test:watch
 
 ```bash
 # Tail logs in real-time
-wrangler tail
+pnpm --dir apps/telegram-bots exec wrangler tail
 
 # Filter by specific request
-wrangler tail --format pretty
+pnpm --dir apps/telegram-bots exec wrangler tail --format pretty
 ```
 
 ### Metrics
@@ -684,7 +684,7 @@ wrangler tail --format pretty
 - Web admin page on Cloudflare Pages with Telegram sign-in: payments list plus payback create/QR/sent/cancel
 - D1 migrations (including table rebuilds), live deployment on Cloudflare Workers and Pages
 - GitHub Actions CI with branch protection, and path-filtered deploys from `main`
-- Node and Workers test pools (run `npm test` for the current count)
+- Node and Workers test pools (run `pnpm test` for the current count)
 
 ### Future Enhancements
 

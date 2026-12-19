@@ -1,0 +1,286 @@
+import { randomBytes, randomUUID } from 'node:crypto';
+import { bmpToPng, detectProxyType, parseAmount, renderQrPng } from '@event-paynow/paynow-qr';
+import express, { type Request, type Response } from 'express';
+import type { IdentityProvider } from './identity';
+import type { PosRepository } from './repository';
+import { checkoutPage, page, paymentPage, storePage, stylesheet } from './view';
+
+const sessionCookie = 'pos_session';
+const attemptCookie = 'pos_login';
+const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const referencePattern = /^[A-Z2-7]{10}$/;
+const sessionSeconds = 8 * 60 * 60;
+const randomToken = () => randomBytes(32).toString('base64url');
+
+function cookie(request: Request, name: string) {
+  const prefix = `${name}=`;
+  const token = request.headers.cookie
+    ?.split(';')
+    .map((part) => part.trim())
+    .find((part) => part.startsWith(prefix))
+    ?.slice(prefix.length);
+  return token && /^[\w-]{43}$/.test(token) ? token : undefined;
+}
+
+function formValue(request: Request, field: string): string {
+  const value: unknown = request.body?.[field];
+  return typeof value === 'string' ? value : '';
+}
+
+export function createApp(origin: string, repository: PosRepository, identity: IdentityProvider) {
+  const app = express();
+  const cookieOptions = {
+    httpOnly: true,
+    secure: origin.startsWith('https:'),
+    sameSite: 'lax' as const,
+    path: '/',
+  };
+
+  app.disable('x-powered-by');
+  app.use((_request, response, next) => {
+    response.set({
+      'Cache-Control': 'no-store',
+      'Content-Security-Policy':
+        "default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+      'Referrer-Policy': 'same-origin',
+      'X-Content-Type-Options': 'nosniff',
+    });
+    next();
+  });
+  app.use((request, response, next) => {
+    if (request.method === 'POST' && request.get('origin') !== origin) {
+      response.status(403).send('This request must come from PayNow POS.');
+      return;
+    }
+    next();
+  });
+  app.use(express.urlencoded({ extended: false, limit: '8kb' }));
+  app.get('/healthz', (_request, response) => {
+    response.send('OK');
+  });
+  app.get('/style.css', (_request, response) => {
+    response.type('css').send(stylesheet);
+  });
+
+  app.get('/auth/google', async (_request, response) => {
+    const token = randomToken();
+    const attempt = { state: randomToken(), nonce: randomToken(), verifier: randomToken() };
+    const destination = await identity.authorize(attempt);
+    await repository.saveAttempt(token, attempt);
+    response.cookie(attemptCookie, token, { ...cookieOptions, maxAge: 600_000 });
+    response.redirect(303, destination.href);
+  });
+
+  app.get('/auth/callback', async (request, response) => {
+    const token = cookie(request, attemptCookie);
+    response.clearCookie(attemptCookie, cookieOptions);
+    const callback = new URL('/auth/callback', origin);
+    callback.search = new URLSearchParams(new URL(request.originalUrl, origin).search).toString();
+    const state = callback.searchParams.get('state');
+    const attempt = token && state ? await repository.takeAttempt(token, state) : undefined;
+    const invalid = () =>
+      response
+        .status(400)
+        .send(
+          page(
+            'Sign-in failed',
+            '<section class="card single"><h1>Sign-in failed</h1><a href="/">Return to sign in</a></section>'
+          )
+        );
+    if (!attempt) return invalid();
+    let account: Awaited<ReturnType<IdentityProvider['identify']>>;
+    try {
+      account = await identity.identify(callback, attempt);
+    } catch {
+      return invalid();
+    }
+    const owner = await repository.account(account.issuer, account.subject);
+    const previous = cookie(request, sessionCookie);
+    if (previous) await repository.removeSession(previous);
+    const session = randomToken();
+    await repository.saveSession(session, owner, new Date(Date.now() + sessionSeconds * 1000));
+    response.cookie(sessionCookie, session, { ...cookieOptions, maxAge: sessionSeconds * 1000 });
+    return response.redirect(303, '/');
+  });
+
+  app.post('/auth/sign-out', async (request, response) => {
+    const session = cookie(request, sessionCookie);
+    if (session) await repository.removeSession(session);
+    response.clearCookie(sessionCookie, cookieOptions);
+    response.redirect(303, '/');
+  });
+
+  app.use(async (request, response, next) => {
+    const session = cookie(request, sessionCookie);
+    const owner = session ? await repository.session(session) : undefined;
+    if (owner) {
+      response.locals.owner = owner;
+      next();
+      return;
+    }
+    response
+      .status(request.path === '/' ? 200 : 401)
+      .send(
+        page(
+          'Sign in',
+          '<section class="card single"><h1>Sign in to PayNow POS</h1><a class="button" href="/auth/google">Continue with Google</a></section>'
+        )
+      );
+  });
+
+  app.get('/', async (_request, response) => {
+    const store = await repository.store(response.locals.owner);
+    if (!store) return response.redirect(303, '/store');
+    return response.send(
+      checkoutPage(store, randomUUID(), await repository.recent(response.locals.owner))
+    );
+  });
+
+  app.get('/store', async (_request, response) => {
+    response.send(storePage(await repository.store(response.locals.owner)));
+  });
+
+  app.post('/store', async (request, response) => {
+    const name = formValue(request, 'name').trim();
+    const input = formValue(request, 'proxy');
+    const proxy = input.length <= 40 ? detectProxyType(input) : null;
+    const store = { display_name: name, proxy_type: proxy?.type ?? 'mobile', proxy_value: input };
+    if (!name || name.length > 80 || !proxy || formValue(request, 'registered') !== 'yes') {
+      return response
+        .status(422)
+        .send(
+          storePage(
+            store,
+            'Enter a store name and a valid PayNow UEN or mobile number, then confirm its registration.'
+          )
+        );
+    }
+    await repository.saveStore(response.locals.owner, { ...store, proxy_value: proxy.normalized });
+    return response.redirect(303, '/');
+  });
+
+  app.post('/payments', async (request, response) => {
+    const owner = response.locals.owner;
+    const store = await repository.store(owner);
+    if (!store) return response.redirect(303, '/store');
+    const input = formValue(request, 'amount');
+    const amount = parseAmount(input);
+    const submission = formValue(request, 'submission');
+    if (!amount || !uuidPattern.test(submission)) {
+      return response
+        .status(422)
+        .send(
+          checkoutPage(
+            store,
+            randomUUID(),
+            undefined,
+            input,
+            'Enter an amount from SGD 0.01 to SGD 100,000.00 with up to two decimal places.'
+          )
+        );
+    }
+    let payment: Awaited<ReturnType<PosRepository['issue']>>;
+    try {
+      payment = await repository.issue(owner, submission, amount);
+    } catch {
+      return response
+        .status(503)
+        .send(
+          checkoutPage(
+            store,
+            submission,
+            undefined,
+            input,
+            'We could not confirm the sale was saved. Select Generate QR to retry.'
+          )
+        );
+    }
+    if (!payment) return response.redirect(303, '/store');
+    if (payment.amount_cents !== amount) {
+      return response
+        .status(409)
+        .send(
+          checkoutPage(
+            store,
+            randomUUID(),
+            undefined,
+            input,
+            'This sale was already generated for a different amount.'
+          )
+        );
+    }
+    return response.redirect(303, `/payments/${payment.reference}`);
+  });
+
+  async function paymentFor(request: Request, response: Response) {
+    const reference = request.params.reference;
+    if (typeof reference !== 'string' || !referencePattern.test(reference)) return undefined;
+    return repository.payment(response.locals.owner, reference);
+  }
+
+  const notFound = (response: Response) =>
+    response
+      .status(404)
+      .send(
+        page(
+          'Payment unavailable',
+          '<h1>Payment unavailable</h1><a href="/">Back to checkout</a>',
+          true
+        )
+      );
+
+  app.get('/payments/:reference', async (request, response) => {
+    const payment = await paymentFor(request, response);
+    if (!payment) return notFound(response);
+    return response.send(paymentPage(payment));
+  });
+
+  app.get('/payments/:reference/qr.png', async (request, response) => {
+    const payment = await paymentFor(request, response);
+    if (payment?.status !== 'pending') return notFound(response);
+    return response
+      .type('png')
+      .send(Buffer.from(await bmpToPng(await renderQrPng(payment.payload))));
+  });
+
+  app.post('/payments/:reference/receive', async (request, response) => {
+    const reference = request.params.reference;
+    if (typeof reference !== 'string' || !referencePattern.test(reference))
+      return notFound(response);
+    let payment: Awaited<ReturnType<PosRepository['receive']>>;
+    try {
+      payment = await repository.receive(response.locals.owner, reference);
+    } catch {
+      return response.status(503).send(
+        page(
+          'Receipt confirmation unavailable',
+          `<section class="card single"><h1>Check the payment again</h1>
+<p>We could not confirm that your update was saved.</p>
+<a class="button" href="/payments/${reference}">Reopen payment</a></section>`,
+          true
+        )
+      );
+    }
+    if (!payment) return notFound(response);
+    return response.redirect(303, `/payments/${reference}`);
+  });
+
+  app.use((error: unknown, _request: Request, response: Response, _next: express.NextFunction) => {
+    const status =
+      error && typeof error === 'object' && 'status' in error ? error.status : undefined;
+    if (status === 400 || status === 413) {
+      response.status(status).send('Invalid form submission.');
+      return;
+    }
+    console.error('POS request failed');
+    response
+      .status(503)
+      .send(
+        page(
+          'Try again',
+          '<section class="card single"><h1>Try again</h1><p>The request could not be completed.</p><a href="/">Return to checkout</a></section>'
+        )
+      );
+  });
+  return app;
+}

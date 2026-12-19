@@ -16,13 +16,14 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v5
         with:
           node-version: 24
-          cache: npm
-      - run: npm ci
-      - run: npm run build
-      - run: npm run check
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run build
+      - run: pnpm run check
 
   tests:
     name: Tests (node + workers pools)
@@ -30,10 +31,48 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v5
         with:
           node-version: 24
-          cache: npm
-      - run: npm ci
-      - run: npx vitest run --project node
-      - run: npx vitest run --project workers
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run qr:build
+      - run: pnpm --filter @event-paynow/telegram-bots exec vitest run --project node
+      - run: pnpm --filter @event-paynow/telegram-bots exec vitest run --project workers
+
+  pos:
+    name: POS build + tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: pos_test
+          POSTGRES_PASSWORD: pos_test
+          POSTGRES_DB: pos_test
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U pos_test -d pos_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter paynow-pos build
+      - run: pnpm --filter paynow-pos test --project unit
+      - run: pnpm --filter paynow-pos exec playwright install --with-deps chromium
+      - name: Run POS integration tests
+        env:
+          POS_TEST_DATABASE_URL: postgresql://pos_test:pos_test@127.0.0.1:${{ job.services.postgres.ports[5432] }}/pos_test
+        run: |
+          : "${POS_TEST_DATABASE_URL:?POS integration tests require PostgreSQL}"
+          pnpm --filter paynow-pos test --project integration

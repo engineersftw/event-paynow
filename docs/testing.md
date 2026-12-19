@@ -1,5 +1,7 @@
 # Testing Strategy
 
+The Telegram bots, Pages app, and their tests live in `apps/telegram-bots/`. Paths in this guide are relative to that folder unless they start with `apps/` or `libs/`. Run workspace scripts from the repository root.
+
 Two vitest pools configured via `vitest.config.ts` projects
 (`vitest.node.config.ts` + `vitest.workers.config.ts`, the latter using the
 `cloudflareTest()` plugin from `@cloudflare/vitest-plugin`):
@@ -10,8 +12,10 @@ own unique user ids/refs (see `test/workers/repository.test.ts` factories).
 
 ## 1. Node pool — runtime-agnostic core
 
+The Node pool discovers application tests in `test/node/` and library internals tests in `libs/paynow-qr/test/`. The `pnpm test` entry point builds the library first.
+
 ```bash
-npx vitest run --project node
+pnpm test --project node
 ```
 
 Covers: SGQR TLV/CRC16, proxy validation, cents parsing, `ref` generation, QR rendering (including the
@@ -21,12 +25,17 @@ chat-admin check) and the migration tests for the hand-written table rebuilds.
 Tests live in `test/node/**/*.test.ts`.
 
 Handler tests that need to see which lines are drawn on a QR image wrap the real renderer:
-`vi.mock('../../src/sgqr/qr-render.js', async (orig) => ({ renderQrPng: vi.fn((await orig()).renderQrPng) }))`.
+```ts
+vi.mock(import('@event-paynow/paynow-qr'), async (importOriginal) => {
+  const actual = await importOriginal();
+  return { ...actual, renderQrPng: vi.fn(actual.renderQrPng) };
+});
+```
 
 ## 2. Workers pool — Worker-runtime integration
 
 ```bash
-npx vitest run --project workers
+pnpm test --project workers
 ```
 
 Covers: D1 repository layer, compare-and-set races (Received vs Void, Sent vs Cancel, concurrent
@@ -45,7 +54,7 @@ For code that calls the Telegram Bot API directly (the web admin chat-admin chec
 `fetch` instead of mocking globals.
 
 CI runs both pools on every PR and push to `main` (`.github/workflows/ci.yml`), alongside type-check
-(`npm run build`, which also checks `web/`) and Biome. A merge to `main` then deploys through
+(`pnpm run build`, which also checks `web/`) and Biome. A merge to `main` then deploys through
 `.github/workflows/deploy.yml`; tests are not re-run there, so branch protection must keep the CI checks required.
 
 Avoid tight wall-clock assertions: the render-time test in `qr-render-isolate.test.ts` uses a generous
@@ -54,8 +63,8 @@ bound because a 100 ms limit flaked on loaded CI runners.
 Both pools together:
 
 ```bash
-npm test          # runs all pools
-npm run test:watch  # watch mode
+pnpm test          # runs all pools
+pnpm run test:watch  # watch mode
 ```
 
 ## Signed webhook journeys in CI
@@ -63,7 +72,7 @@ npm run test:watch  # watch mode
 Run the Simple, Event and Split journeys with:
 
 ```bash
-npx vitest run --project workers test/workers/webhook-journeys.test.ts
+pnpm test --project workers test/workers/webhook-journeys.test.ts
 ```
 
 These tests send Telegram-shaped requests through the real Worker router using dummy webhook
@@ -84,7 +93,7 @@ Replay recorded Telegram update JSON directly against the local Worker (the webh
 
 ```bash
 # Start dev server
-npm run dev
+pnpm run dev
 
 # Replay an update with the secret header
 curl -X POST http://localhost:8787/webhook \
@@ -104,7 +113,7 @@ For end-to-end Telegram flows (photo upload, callback buttons):
 
 ```bash
 # 1. Start a cloudflared tunnel to wrangler dev
-npx cloudflared tunnel --url http://localhost:8787
+pnpm dlx cloudflared tunnel --url http://localhost:8787
 
 # 2. Note the tunnel URL (e.g. https://xxx.trycloudflare.com)
 # 3. Set the webhook:
@@ -116,7 +125,7 @@ curl "https://api.telegram.org/bot<TOKEN>/setWebhook?url=https://xxx.trycloudfla
 ## Web admin page (Pages) locally
 
 ```bash
-npm run web:dev   # wrangler pages dev with the paynow_db binding
+pnpm run web:dev   # wrangler pages dev with the paynow_db binding
 ```
 
 The Telegram Login Widget only works on the domain registered with BotFather, so sign-in cannot be tried

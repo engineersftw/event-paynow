@@ -1,0 +1,19 @@
+packages:
+  - apps/*
+  - libs/*
+
+catalog:
+  "@types/node": 22.20.5
+  jsqr: 1.4.0
+  pngjs: 7.0.0
+  typescript: 5.9.3
+  vitest: 5.1.0
+
+overrides:
+  minimatch: ^11.0.5
+  esbuild: ">=0.25.12"
+
+allowBuilds:
+  "better-sqlite3@13.0.3": true
+  "esbuild@0.28.2": true
+  "workerd@1.20261109.1": true
