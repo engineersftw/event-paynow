@@ -11,6 +11,7 @@ const entities: Record<string, string> = {
 
 const escapeHtml = (value: string) =>
   value.replace(/[&<>"']/g, (character) => entities[character]!);
+const statusLabels = { pending: 'Pending', received: 'Received', voided: 'Voided' };
 
 export function page(title: string, content: string, signedIn = false) {
   return `<!doctype html>
@@ -45,8 +46,8 @@ ${error ? `<p role="alert" class="error">${escapeHtml(error)}</p>` : ''}
 function recentPayments(payments: Payment[]) {
   const rows = payments.map(
     (payment) => `<li><a href="/payments/${escapeHtml(payment.reference)}">
-<span><strong>SGD ${formatCents(payment.amount_cents)}</strong><small>${escapeHtml(payment.reference)} · ${timestamp.format(payment.created_at)}</small></span>
-<span class="badge ${payment.status}">${payment.status === 'pending' ? 'Pending' : 'Received'}</span>
+<span><strong>SGD ${formatCents(payment.amount_cents)}</strong>${payment.description ? `<small class="description">${escapeHtml(payment.description)}</small>` : ''}<small>${escapeHtml(payment.reference)} · ${timestamp.format(payment.created_at)}</small></span>
+<span class="badge ${payment.status}">${statusLabels[payment.status]}</span>
 </a></li>`
   );
   return `<aside class="card recent"><h2>Recent payments</h2>
@@ -57,8 +58,11 @@ export function checkoutPage(
   store: Store,
   submission: string,
   payments: Payment[] | undefined,
-  amount = '',
-  error?: string
+  {
+    amount = '',
+    description = '',
+    error,
+  }: { amount?: string; description?: string; error?: string } = {}
 ) {
   return page(
     'Checkout',
@@ -70,6 +74,9 @@ ${error ? `<p class="error" role="alert">${escapeHtml(error)}</p>` : ''}
 <input type="hidden" name="submission" value="${escapeHtml(submission)}">
 <label for="amount">Amount</label>
 <div class="amount-field"><span>SGD</span><input id="amount" name="amount" inputmode="decimal" autocomplete="off" maxlength="12" placeholder="0.00" required value="${escapeHtml(amount)}"></div>
+<label for="description">Description (optional)</label>
+<input id="description" name="description" value="${escapeHtml(description)}" aria-describedby="description-limit">
+<p id="description-limit" class="muted">Up to 120 characters. Visible in this POS.</p>
 <button class="primary">Generate QR</button>
 </form></section>${payments ? recentPayments(payments) : ''}</div>`,
     true
@@ -82,25 +89,55 @@ const timestamp = new Intl.DateTimeFormat('en-SG', {
   timeZone: 'Asia/Singapore',
 });
 
-export function paymentPage(payment: Payment) {
+export function paymentPage(
+  payment: Payment,
+  { error, editAmount }: { error?: string; editAmount?: string } = {}
+) {
   const active = payment.status === 'pending';
   const reference = escapeHtml(payment.reference);
+  const revision = `<input type="hidden" name="revision" value="${payment.revision}">`;
   return page(
     'Payment',
     `<section class="card payment">
 <div class="store-name">${escapeHtml(payment.merchant_name)}</div>
-<p class="badge ${active ? 'pending' : 'received'}">${active ? 'Pending' : 'Received'}</p>
+<p class="badge ${payment.status}">${statusLabels[payment.status]}</p>
 <h1 class="total"><span>SGD</span> ${formatCents(payment.amount_cents)}</h1>
 <p class="reference">Reference <strong>${reference}</strong></p>
+${payment.description ? `<p class="description">${escapeHtml(payment.description)}</p>` : ''}
+${error ? `<p class="error" role="alert">${escapeHtml(error)}</p>` : ''}
 ${
   active
-    ? `<img class="payment-qr" src="/payments/${reference}/qr.png" alt="Scan with a banking app to pay SGD ${formatCents(payment.amount_cents)}">
-<p class="muted">Check your banking app for the credit before confirming.</p>
-<form method="post" action="/payments/${reference}/receive"><button class="primary">Mark as received</button></form><a class="back" href="/">Back to checkout</a>`
-    : `<p class="muted">Recorded by you on ${timestamp.format(payment.received_at!)} SGT.</p>
+    ? `<img class="payment-qr" src="/payments/${reference}/qr.png?revision=${payment.revision}" alt="Scan with a banking app to pay SGD ${formatCents(payment.amount_cents)}">
+${payment.original_amount_cents === null ? '' : '<p class="muted">Amount updated. Use this QR in place of any earlier copy.</p>'}
+<p class="muted">Check the credited amount in your banking app before confirming.</p>
+<form method="post" action="/payments/${reference}/receive">${revision}<button class="primary">Mark as received</button></form>
+<details class="payment-edit"${editAmount !== undefined ? ' open' : ''}>
+<summary>Edit amount</summary>
+<form method="post" action="/payments/${reference}/amount">${revision}
+<label for="edit-amount">New amount (SGD)</label>
+<input id="edit-amount" name="amount" inputmode="decimal" maxlength="12" required value="${escapeHtml(editAmount ?? formatCents(payment.amount_cents))}">
+<button>Save amount</button></form></details>
+<div class="payment-links"><a href="/">Back to checkout</a><a href="/payments/${reference}/void">Void payment</a></div>`
+    : `<p class="muted">${payment.status === 'voided' ? `Voided on ${timestamp.format(payment.voided_at!)} SGT.` : `Recorded by you on ${timestamp.format(payment.received_at!)} SGT.`}</p>
 <a class="button primary" href="/">New sale</a>`
 }
 </section>`,
+    true
+  );
+}
+
+export function voidPaymentPage(payment: Payment) {
+  const reference = escapeHtml(payment.reference);
+  return page(
+    'Void payment',
+    `<section class="card single">
+<h1>Void payment?</h1>
+<p>SGD ${formatCents(payment.amount_cents)} · ${reference}</p>
+<p>This removes the payment from recent payments and retires its QR in the POS. Voiding cannot cancel a PayNow transfer.</p>
+<form method="post" action="/payments/${reference}/void">
+<input type="hidden" name="revision" value="${payment.revision}">
+<button>Confirm void</button> <a href="/payments/${reference}">Keep payment</a>
+</form></section>`,
     true
   );
 }
@@ -124,7 +161,7 @@ button,.button{display:inline-flex;align-items:center;justify-content:center;min
 .workspace{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);align-items:start;gap:clamp(1rem,4vw,2rem);max-width:58rem;margin:clamp(.25rem,4vh,2rem) auto}
 .payment{max-width:31rem;margin:clamp(.25rem,4vh,2rem) auto}.recent{padding:clamp(1.2rem,3vw,1.75rem)}.recent ul{list-style:none;margin:0;padding:0}
 .recent li+li{border-top:1px solid var(--line)}.recent a{display:flex;align-items:center;justify-content:space-between;gap:.55rem;padding:.65rem .25rem;text-decoration:none;color:inherit}
-.recent a:hover strong{text-decoration:underline}.recent small{display:block;color:#645a70}.recent .badge{margin:0}.back{display:inline-block;margin-top:1rem}
+.recent a:hover strong{text-decoration:underline}.recent small{display:block;color:#645a70}.recent .badge{margin:0}
 @media(max-width:660px){.workspace{grid-template-columns:1fr}.topbar{flex-wrap:wrap}}
 .store-name{font-size:.88rem;letter-spacing:.04em;font-weight:600;color:#645a70;margin-bottom:.7rem;overflow-wrap:anywhere}
 .amount-field{display:flex;align-items:center;border:1px solid #a69ab2;border-radius:.8rem;padding:0 1rem;margin-bottom:1.15rem;gap:.6rem}
@@ -134,5 +171,8 @@ button,.button{display:inline-flex;align-items:center;justify-content:center;min
 .badge{display:inline-block;border-radius:2rem;padding:.3rem .75rem;font-size:.78rem;font-weight:700;margin:0 0 .7rem}
 .pending{background:#fff0ce;color:#735300}.received{background:#def3e6;color:#23563a}.total{font-size:clamp(2.1rem,9vw,3.5rem);margin:0 0 .45rem;font-variant-numeric:tabular-nums}
 .total span{font-size:.45em;letter-spacing:0}.reference{color:#645a70;font-size:.85rem;margin-bottom:.55rem}.reference strong{letter-spacing:.07em;color:#20172b}
+.description{overflow-wrap:anywhere}
+.payment-edit{margin-top:1rem;text-align:left}.payment-edit summary{cursor:pointer;color:var(--accent)}.payment-edit form{margin-top:.75rem}
+.payment-links{display:flex;justify-content:space-between;gap:1rem;margin-top:1rem}.voided{background:#eee7f1;color:#55475c}
 button:hover,.button:hover{background:#4d2068}.quiet{background:transparent;color:var(--accent);padding:.15rem}.quiet:hover{background:#f3edf7}
 `;

@@ -19,7 +19,7 @@ test.skipIf(!testDatabaseUrl)(
     });
     const pending = (await repo.issue(owner, randomUUID(), 1250))!;
     const received = (await repo.issue(owner, randomUUID(), 4200))!;
-    await repo.receive(owner, received.reference);
+    await repo.receive(owner, received.reference, received.revision);
     const qrPath = `/payments/${pending.reference}/qr.png`;
     const original = await (await app.get(qrPath, session)).arrayBuffer();
     await app.post('/auth/sign-out', {}, session);

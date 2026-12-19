@@ -76,6 +76,9 @@ export const payments = pgTable(
     ownerId: uuid('owner_id').notNull(),
     submissionId: uuid('submission_id').notNull(),
     amountCents: integer('amount_cents').notNull(),
+    originalAmountCents: integer('original_amount_cents'),
+    description: text('description'),
+    revision: integer('revision').notNull().default(0),
     merchantName: text('merchant_name').notNull(),
     proxyType: text('proxy_type').notNull(),
     proxyValue: text('proxy_value').notNull(),
@@ -84,6 +87,7 @@ export const payments = pgTable(
     status: text('status').notNull().default('pending'),
     receivedAt: timestamp('received_at', { withTimezone: true }),
     receivedBy: uuid('received_by'),
+    voidedAt: timestamp('voided_at', { withTimezone: true }),
   },
   (table) => [
     foreignKey({
@@ -104,12 +108,22 @@ export const payments = pgTable(
     ),
     check('payments_reference_check', sql`${table.reference} ~ '^[A-Z2-7]{10}$'`),
     check('payments_amount_cents_check', sql`${table.amountCents} BETWEEN 1 AND 10000000`),
+    check(
+      'payments_original_amount_check',
+      sql`${table.originalAmountCents} BETWEEN 1 AND 10000000`
+    ),
+    check('payments_description_check', sql`length(${table.description}) BETWEEN 1 AND 120`),
+    check('payments_revision_check', sql`${table.revision} >= 0`),
     check('payments_proxy_type_check', sql`${table.proxyType} IN ('mobile', 'uen')`),
     check(
       'payments_check',
-      sql`(${table.status} = 'pending' AND ${table.receivedAt} IS NULL AND ${table.receivedBy} IS NULL)
+      sql`(${table.status} = 'pending' AND ${table.receivedAt} IS NULL
+          AND ${table.receivedBy} IS NULL AND ${table.voidedAt} IS NULL)
         OR (${table.status} = 'received' AND ${table.receivedAt} IS NOT NULL
-          AND ${table.receivedBy} IS NOT NULL AND ${table.receivedBy} = ${table.ownerId})`
+          AND ${table.receivedBy} IS NOT NULL AND ${table.receivedBy} = ${table.ownerId}
+          AND ${table.voidedAt} IS NULL)
+        OR (${table.status} = 'voided' AND ${table.receivedAt} IS NULL
+          AND ${table.receivedBy} IS NULL AND ${table.voidedAt} IS NOT NULL)`
     ),
   ]
 );

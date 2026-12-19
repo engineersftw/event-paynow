@@ -2,14 +2,16 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { bmpToPng, detectProxyType, parseAmount, renderQrPng } from '@event-paynow/paynow-qr';
 import express, { type Request, type Response } from 'express';
 import type { IdentityProvider } from './identity';
-import type { PosRepository } from './repository';
-import { checkoutPage, page, paymentPage, storePage, stylesheet } from './view';
+import type { Payment, PosRepository } from './repository';
+import { checkoutPage, page, paymentPage, storePage, stylesheet, voidPaymentPage } from './view';
 
 const sessionCookie = 'pos_session';
 const attemptCookie = 'pos_login';
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const referencePattern = /^[A-Z2-7]{10}$/;
 const sessionSeconds = 8 * 60 * 60;
+const amountError =
+  'Enter an amount from SGD 0.01 to SGD 100,000.00 with up to two decimal places.';
 const randomToken = () => randomBytes(32).toString('base64url');
 
 function cookie(request: Request, name: string) {
@@ -165,49 +167,41 @@ export function createApp(origin: string, repository: PosRepository, identity: I
     if (!store) return response.redirect(303, '/store');
     const input = formValue(request, 'amount');
     const amount = parseAmount(input);
+    const descriptionInput = formValue(request, 'description');
+    const description = descriptionInput.trim() || null;
     const submission = formValue(request, 'submission');
+    const redisplay = (status: number, error: string, formSubmission = submission) => {
+      const html = checkoutPage(store, formSubmission, undefined, {
+        amount: input,
+        description: descriptionInput,
+        error,
+      });
+      return response.status(status).send(html);
+    };
     if (!amount || !uuidPattern.test(submission)) {
-      return response
-        .status(422)
-        .send(
-          checkoutPage(
-            store,
-            randomUUID(),
-            undefined,
-            input,
-            'Enter an amount from SGD 0.01 to SGD 100,000.00 with up to two decimal places.'
-          )
-        );
+      return redisplay(422, amountError, uuidPattern.test(submission) ? submission : randomUUID());
+    }
+    if (description && ([...description].length > 120 || description.includes('\0'))) {
+      return redisplay(422, 'Enter a plain-text description of up to 120 characters.');
     }
     let payment: Awaited<ReturnType<PosRepository['issue']>>;
     try {
-      payment = await repository.issue(owner, submission, amount);
+      payment = await repository.issue(owner, submission, amount, description);
     } catch {
-      return response
-        .status(503)
-        .send(
-          checkoutPage(
-            store,
-            submission,
-            undefined,
-            input,
-            'We could not confirm the sale was saved. Select Generate QR to retry.'
-          )
-        );
+      return redisplay(
+        503,
+        'We could not confirm the sale was saved. Select Generate QR to retry.'
+      );
     }
     if (!payment) return response.redirect(303, '/store');
-    if (payment.amount_cents !== amount) {
-      return response
-        .status(409)
-        .send(
-          checkoutPage(
-            store,
-            randomUUID(),
-            undefined,
-            input,
-            'This sale was already generated for a different amount.'
-          )
-        );
+    if (
+      (payment.original_amount_cents ?? payment.amount_cents) !== amount ||
+      payment.description !== description
+    ) {
+      return redisplay(
+        409,
+        'This checkout already created a sale with different details. Open it from Recent payments or start a new sale.'
+      );
     }
     return response.redirect(303, `/payments/${payment.reference}`);
   });
@@ -229,6 +223,25 @@ export function createApp(origin: string, repository: PosRepository, identity: I
         )
       );
 
+  const conflict = (response: Response, payment: Payment | undefined) => {
+    if (!payment) return notFound(response);
+    const html = paymentPage(payment, {
+      error: 'This payment has changed. Check the current details before trying again.',
+    });
+    return response.status(409).send(html);
+  };
+
+  const updateUnavailable = (response: Response, reference: string) =>
+    response.status(503).send(
+      page(
+        'Payment update unavailable',
+        `<section class="card single"><h1>Check the payment again</h1>
+<p>We could not confirm that your update was saved.</p>
+<a class="button" href="/payments/${reference}">Reopen payment</a></section>`,
+        true
+      )
+    );
+
   app.get('/payments/:reference', async (request, response) => {
     const payment = await paymentFor(request, response);
     if (!payment) return notFound(response);
@@ -238,32 +251,77 @@ export function createApp(origin: string, repository: PosRepository, identity: I
   app.get('/payments/:reference/qr.png', async (request, response) => {
     const payment = await paymentFor(request, response);
     if (payment?.status !== 'pending') return notFound(response);
+    const revision = request.query.revision;
+    if (revision !== undefined && revision !== String(payment.revision)) return notFound(response);
     return response
       .type('png')
       .send(Buffer.from(await bmpToPng(await renderQrPng(payment.payload))));
   });
 
-  app.post('/payments/:reference/receive', async (request, response) => {
-    const reference = request.params.reference;
-    if (typeof reference !== 'string' || !referencePattern.test(reference))
-      return notFound(response);
-    let payment: Awaited<ReturnType<PosRepository['receive']>>;
-    try {
-      payment = await repository.receive(response.locals.owner, reference);
-    } catch {
-      return response.status(503).send(
-        page(
-          'Receipt confirmation unavailable',
-          `<section class="card single"><h1>Check the payment again</h1>
-<p>We could not confirm that your update was saved.</p>
-<a class="button" href="/payments/${reference}">Reopen payment</a></section>`,
-          true
-        )
-      );
-    }
+  app.post('/payments/:reference/amount', async (request, response) => {
+    const payment = await paymentFor(request, response);
     if (!payment) return notFound(response);
-    return response.redirect(303, `/payments/${reference}`);
+    if (
+      payment.status !== 'pending' ||
+      formValue(request, 'revision') !== String(payment.revision)
+    ) {
+      return conflict(response, payment);
+    }
+    const input = formValue(request, 'amount');
+    const amount = parseAmount(input);
+    if (!amount) {
+      return response
+        .status(422)
+        .send(paymentPage(payment, { error: amountError, editAmount: input }));
+    }
+    const path = `/payments/${payment.reference}`;
+    if (amount === payment.amount_cents) return response.redirect(303, path);
+    try {
+      const updated = await repository.editAmount(payment, amount);
+      if (updated) return response.redirect(303, path);
+      return conflict(response, await paymentFor(request, response));
+    } catch {
+      return updateUnavailable(response, payment.reference);
+    }
   });
+
+  app.get('/payments/:reference/void', async (request, response) => {
+    const payment = await paymentFor(request, response);
+    if (!payment) return notFound(response);
+    if (payment.status !== 'pending') return conflict(response, payment);
+    return response.send(voidPaymentPage(payment));
+  });
+
+  function finalizePayment(status: 'received' | 'voided', method: 'receive' | 'voidPayment') {
+    return async (request: Request, response: Response) => {
+      const payment = await paymentFor(request, response);
+      if (!payment) return notFound(response);
+      const path = `/payments/${payment.reference}`;
+      if (payment.status === status) return response.redirect(303, path);
+      if (
+        payment.status !== 'pending' ||
+        formValue(request, 'revision') !== String(payment.revision)
+      ) {
+        return conflict(response, payment);
+      }
+      try {
+        const updated = await repository[method](
+          payment.owner_id,
+          payment.reference,
+          payment.revision
+        );
+        if (updated) return response.redirect(303, path);
+        const current = await paymentFor(request, response);
+        if (current?.status === status) return response.redirect(303, path);
+        return conflict(response, current);
+      } catch {
+        return updateUnavailable(response, payment.reference);
+      }
+    };
+  }
+
+  app.post('/payments/:reference/receive', finalizePayment('received', 'receive'));
+  app.post('/payments/:reference/void', finalizePayment('voided', 'voidPayment'));
 
   app.use((error: unknown, _request: Request, response: Response, _next: express.NextFunction) => {
     const status =

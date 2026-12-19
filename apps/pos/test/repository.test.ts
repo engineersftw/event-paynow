@@ -27,7 +27,7 @@ test.skipIf(!testDatabaseUrl)(
     assert.equal(first.reference, second?.reference);
     assert.equal((await repo.recent(owner)).length, 1);
     assert.equal(await repo.payment(outsider, first.reference), undefined);
-    assert.equal(await repo.receive(outsider, first.reference), undefined);
+    assert.equal(await repo.receive(outsider, first.reference, first.revision), undefined);
     await assert.rejects(pool.query("UPDATE payments SET status = 'received'"), { code: '23514' });
     await assert.rejects(
       pool.query("UPDATE payments SET status = 'received', received_at = now(), received_by = $1", [

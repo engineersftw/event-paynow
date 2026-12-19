@@ -26,13 +26,38 @@ test.skipIf(!testDatabaseUrl)(
         422
       );
     }
+    const tooLong = '😀'.repeat(121);
+    const invalid = await app.post(
+      '/payments',
+      { amount: '12.50', description: tooLong, submission: randomUUID() },
+      session
+    );
+    assert.equal(invalid.status, 422);
+    const invalidPage = await invalid.text();
+    assert.ok(invalidPage.includes(tooLong));
+    assert.match(invalidPage, /value="12\.50"/);
     assert.equal((await repo.recent(owner)).length, 0);
-    const form = { amount: '12.50', submission: randomUUID() };
+    const description = '<b>Tea & cake</b>';
+    const form = { amount: '12.50', description: `  ${description}  `, submission: randomUUID() };
     const first = await app.post('/payments', form, session);
     const path = first.headers.get('location')!;
     assert.equal(first.status, 303);
     assert.equal((await app.post('/payments', form, session)).headers.get('location'), path);
+    assert.equal(
+      (await app.post('/payments', { ...form, description }, session)).headers.get('location'),
+      path
+    );
     assert.equal((await app.post('/payments', { ...form, amount: '10' }, session)).status, 409);
+    assert.equal(
+      (await app.post('/payments', { ...form, description: 'Other sale' }, session)).status,
+      409
+    );
+    assert.equal((await repo.recent(owner))[0]?.description, description);
+    for (const page of [path, '/']) {
+      const html = await (await app.get(page, session)).text();
+      assert.ok(html.includes('&lt;b&gt;Tea &amp; cake&lt;/b&gt;'));
+      assert.ok(!html.includes(description));
+    }
     assert.equal((await app.get(path, outsider)).status, 404);
     assert.equal((await app.get(`${path}/qr.png`, outsider)).status, 404);
 
@@ -48,6 +73,7 @@ test.skipIf(!testDatabaseUrl)(
     const reference = path.split('/').at(-1)!;
     assert.equal(paymentReferenceFromPayload(payload), reference);
     assert.ok(payload.includes(`62140110${reference}`));
+    assert.ok(!payload.includes('Tea'));
     assert.equal(payload.slice(-4), crc16(payload.slice(0, -4)));
 
     await store('201234567A');
@@ -57,10 +83,56 @@ test.skipIf(!testDatabaseUrl)(
       Buffer.from(await (await app.get(`${path}/qr.png`, session)).arrayBuffer()),
       bytes
     );
-    await app.post('/payments', { ...form, submission: randomUUID() }, session);
+    const edit = (amount: string, revision = '0') =>
+      app.post(`${path}/amount`, { amount, revision }, session);
+    assert.equal(
+      (await app.post(`${path}/amount`, { amount: '10.00', revision: '0' }, outsider)).status,
+      404
+    );
+    assert.equal((await edit('1.234')).status, 422);
+    assert.equal((await edit('12.50')).status, 303);
+    assert.equal((await repo.payment(owner, reference))?.revision, 0);
+    const results = await Promise.all([edit('10.00'), edit('11.00')]);
+    assert.deepEqual(results.map(({ status }) => status).sort(), [303, 409]);
+    assert.match(
+      await results.find((result) => result.status === 409)!.text(),
+      /payment has changed/
+    );
+    const corrected = (await repo.payment(owner, reference))!;
+    const amount = results[0]!.status === 303 ? '10.00' : '11.00';
+    assert.equal(corrected.revision, 1);
+    assert.equal(corrected.original_amount_cents, 1250);
+    assert.equal(corrected.description, description);
+    assert.equal((await app.post(`${path}/receive`, { revision: '0' }, session)).status, 409);
+    assert.equal((await repo.payment(owner, reference))?.status, 'pending');
+    assert.equal((await app.get(`${path}/qr.png?revision=0`, session)).status, 404);
+    const editedImage = await app.get(`${path}/qr.png?revision=1`, session);
+    const editedPng = PNG.sync.read(Buffer.from(await editedImage.arrayBuffer()));
+    const editedPayload = jsQR(
+      Uint8ClampedArray.from(editedPng.data),
+      editedPng.width,
+      editedPng.height
+    )?.data;
+    assert.ok(editedPayload);
+    assert.ok(editedPayload.includes(`53037025405${amount}`));
+    assert.match(editedPayload, /0211\+6591234567/);
+    assert.equal(paymentReferenceFromPayload(editedPayload), reference);
+    assert.match(
+      await (await app.get(path, session)).text(),
+      /Use this QR in place of any earlier copy/
+    );
+    assert.ok((await (await app.get('/', session)).text()).includes(`SGD ${amount}`));
+    assert.equal((await app.post('/payments', form, session)).headers.get('location'), path);
+    assert.equal((await app.post('/payments', { ...form, amount }, session)).status, 409);
+
+    await app.post('/payments', { amount: form.amount, submission: randomUUID() }, session);
     assert.deepEqual((await repo.recent(owner)).map((payment) => payment.proxy_value).sort(), [
       '+6591234567',
       '201234567A',
     ]);
+    assert.equal(
+      (await repo.recent(owner)).find((payment) => payment.proxy_type === 'uen')?.description,
+      null
+    );
   }
 );

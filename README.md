@@ -401,6 +401,7 @@ Private — not for redistribution.
 ## Standalone PayNow POS
 
 The storefront POS lives in `apps/pos/`. It uses its own Google OAuth client and PostgreSQL database.
+Shopkeepers can describe a sale, correct the amount on a pending QR, or void a pending sale to remove it from Recent payments. See [payment management at the counter](apps/pos/README.md#manage-payments-at-the-counter).
 See the [POS guide](apps/pos/README.md) for local Docker startup, PostgreSQL tests, and the production deployment checklist.
 For managed hosting, see [Cloudflare Containers with Supabase](apps/pos/README.md#cloudflare-containers-with-supabase).
 Build the POS with `pnpm --filter paynow-pos build`. The deployment guide covers packaging,

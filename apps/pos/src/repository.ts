@@ -13,18 +13,33 @@ export type Payment = {
   owner_id: string;
   submission_id: string;
   amount_cents: number;
+  original_amount_cents: number | null;
+  description: string | null;
+  revision: number;
   merchant_name: string;
   proxy_type: ProxyType;
   proxy_value: string;
   payload: string;
   created_at: Date;
-  status: 'pending' | 'received';
+  status: 'pending' | 'received' | 'voided';
   received_at: Date | null;
   received_by: string | null;
+  voided_at: Date | null;
 };
 export type LoginAttempt = { state: string; nonce: string; verifier: string };
 
 const hash = (token: string) => createHash('sha256').update(token).digest('hex');
+
+function paymentPayload(store: Store, reference: string, amountCents: number) {
+  return buildPayNowPayload({
+    proxyType: store.proxy_type,
+    proxyValue: store.proxy_value,
+    amountCents,
+    merchantName: truncateAnsi(store.display_name, 25).trim() || 'PAYNOW STORE',
+    reference,
+    description: reference,
+  });
+}
 
 export class PosRepository {
   constructor(private readonly pool: Pool) {}
@@ -105,29 +120,28 @@ export class PosRepository {
 
   async recent(owner: string) {
     const { rows } = await this.pool.query<Payment>(
-      'SELECT * FROM payments WHERE owner_id = $1 ORDER BY created_at DESC, reference DESC LIMIT 20',
+      `SELECT * FROM payments WHERE owner_id = $1 AND status IN ('pending', 'received')
+       ORDER BY created_at DESC, reference DESC LIMIT 20`,
       [owner]
     );
     return rows;
   }
 
-  async issue(owner: string, submission: string, amount: number) {
+  async issue(
+    owner: string,
+    submission: string,
+    amount: number,
+    description: string | null = null
+  ) {
     const store = await this.store(owner);
     if (!store) return undefined;
     for (let attempt = 0; attempt < 5; attempt++) {
       const ref = generateRef();
-      const payload = buildPayNowPayload({
-        proxyType: store.proxy_type,
-        proxyValue: store.proxy_value,
-        amountCents: amount,
-        merchantName: truncateAnsi(store.display_name, 25).trim() || 'PAYNOW STORE',
-        reference: ref,
-        description: ref,
-      });
+      const payload = paymentPayload(store, ref, amount);
       const { rows } = await this.pool.query<Payment>(
         `INSERT INTO payments
-          (reference, owner_id, submission_id, amount_cents, merchant_name, proxy_type, proxy_value, payload)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+          (reference, owner_id, submission_id, amount_cents, merchant_name, proxy_type, proxy_value, payload, description)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
          ON CONFLICT DO NOTHING RETURNING *`,
         [
           ref,
@@ -138,6 +152,7 @@ export class PosRepository {
           store.proxy_type,
           store.proxy_value,
           payload,
+          description,
         ]
       );
       if (rows[0]) return rows[0];
@@ -150,12 +165,37 @@ export class PosRepository {
     throw new Error('Unable to reserve a payment reference.');
   }
 
-  async receive(owner: string, reference: string) {
-    const { rows } = await this.pool.query<Payment>(
-      `UPDATE payments SET status = 'received', received_by = $1, received_at = now()
-       WHERE owner_id = $1 AND reference = $2 AND status = 'pending' RETURNING *`,
-      [owner, reference]
+  async editAmount(payment: Payment, amount: number) {
+    const payload = paymentPayload(
+      { ...payment, display_name: payment.merchant_name },
+      payment.reference,
+      amount
     );
-    return rows[0] ?? this.payment(owner, reference);
+    const { rows } = await this.pool.query<Payment>(
+      `UPDATE payments SET original_amount_cents = COALESCE(original_amount_cents, amount_cents),
+         amount_cents = $4, payload = $5, revision = revision + 1
+       WHERE owner_id = $1 AND reference = $2 AND revision = $3 AND status = 'pending' RETURNING *`,
+      [payment.owner_id, payment.reference, payment.revision, amount, payload]
+    );
+    return rows[0];
+  }
+
+  async receive(owner: string, reference: string, revision: number) {
+    const { rows } = await this.pool.query<Payment>(
+      `UPDATE payments SET status = 'received', received_by = $1, received_at = now(),
+         revision = revision + 1
+       WHERE owner_id = $1 AND reference = $2 AND revision = $3 AND status = 'pending' RETURNING *`,
+      [owner, reference, revision]
+    );
+    return rows[0];
+  }
+
+  async voidPayment(owner: string, reference: string, revision: number) {
+    const { rows } = await this.pool.query<Payment>(
+      `UPDATE payments SET status = 'voided', voided_at = now(), revision = revision + 1
+       WHERE owner_id = $1 AND reference = $2 AND revision = $3 AND status = 'pending' RETURNING *`,
+      [owner, reference, revision]
+    );
+    return rows[0];
   }
 }
