@@ -6,7 +6,7 @@ Select **English** or **简体中文** in the header before or after signing in.
 
 ## Manage payments at the counter
 
-- Add an optional description of up to 120 characters when you generate a QR. The description appears in Recent payments and in the payment detail. It stays inside the POS.
+- Add an optional description of up to 120 characters when you generate a QR. Shopkeepers can see it in Recent payments, payment details and Reports, including their CSV downloads.
 - Open a pending payment and select **Edit amount** to correct it. Use the replacement QR and confirm the credited amount in your banking app before marking the payment as received.
 - Open a pending payment and select **Void payment**, then **Confirm void**. It disappears from Recent payments and the POS retires its QR. You can still open the voided record from its original link. A copied QR cannot be revoked by the POS, and voiding cannot reverse a transfer.
 - Received payments remain in Recent payments and are closed to amount edits and voiding.
@@ -18,6 +18,14 @@ When shared shops are enabled, use **Switch shop** next to the shop name in the 
 To share the selected shop, open **Store settings**, choose **Create invite link** under **Invite a shopkeeper**, and send the link privately. The first recipient to sign in with Google and accept within 24 hours joins the shop. Members can see the shop's payments, change payment and shop settings, and invite others. The recipient can switch between this shop and their other shops from the header.
 
 **Store settings** also lists the shop's shopkeepers with their Google name, email and join date (a shopkeeper who has not signed in since the profile fields were added shows as "Shopkeeper"). Any member can remove another member, and any member can leave. The last member cannot be removed and cannot leave. A removed member loses access at once; payments they recorded stay in the history.
+
+## Report on shop transactions
+
+With shared shops enabled, select **Reports** for the active shop. The report opens on today's transactions in Singapore time. Set **From** and **To** to include the first and last billing dates, and use **Status** to show pending, confirmed or voided transactions. Choose a sortable column heading to change the order. The table starts with 100 rows per page and also offers 25, 50 and 250.
+
+**Total billed** sums the current amounts of pending and received transactions. **Total confirmed** sums received transactions by their original billing date. A payment billed on Monday and confirmed on Tuesday adds to Monday's confirmed total. Status changes and amount edits can update historical totals. Both totals cover the selected dates regardless of the table status filter or page.
+
+Select **Download CSV** to export all matching transactions in the current sort order. The CSV includes the reference, description, SGD amount, status and billed and confirmation timestamps in Singapore time.
 
 ## Local environment
 

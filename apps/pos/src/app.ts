@@ -1,8 +1,12 @@
 import { randomBytes, randomUUID } from 'node:crypto';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import { bmpToPng, detectProxyType, parseAmount, renderQrPng } from '@event-paynow/paynow-qr';
 import express, { type Request, type Response } from 'express';
 import type { IdentityProvider } from './identity';
 import { isLocale, type Locale, localeFromPreference, messages } from './locale';
+import { parseReportQuery, reportPath } from './report';
+import { reportCsvHeader, reportCsvRow } from './report-csv';
 import type { Payment, PosRepository, Shop } from './repository';
 import {
   checkoutPage,
@@ -11,6 +15,7 @@ import {
   page,
   paymentPage,
   removeMemberPage,
+  reportPage,
   shopsPage,
   storePage,
   stylesheet,
@@ -53,6 +58,13 @@ function formValue(request: Request, field: string): string {
 }
 
 function languageReturnPath(path: string) {
+  if (path.startsWith('/reports?')) {
+    const params = Object.fromEntries(new URLSearchParams(path.slice('/reports?'.length)));
+    const query = parseReportQuery(params);
+    if (params.shop && uuidPattern.test(params.shop) && query) {
+      return reportPath(params.shop, query);
+    }
+  }
   if (
     ['/store', '/shops', '/shops/new', '/invite', '/shop/invite'].includes(path) ||
     /^\/payments\/[A-Z2-7]{10}(?:\/void)?$/.test(path)
@@ -68,7 +80,7 @@ function requestLocale(response: Response): Locale {
   return response.locals.locale;
 }
 
-function requestError(response: Response, status: number, message: string) {
+function requestError(response: Response, status: number, message: string, reopenReport = false) {
   const locale = requestLocale(response);
   const copy = messages[locale];
   return response
@@ -77,7 +89,7 @@ function requestError(response: Response, status: number, message: string) {
       page(
         locale,
         copy.tryAgain,
-        `<section class="card single"><h1>${copy.tryAgain}</h1><p>${message}</p><a href="/">${copy.returnToCheckout}</a></section>`,
+        `<section class="card single"><h1>${copy.tryAgain}</h1><p>${message}</p><a href="${reopenReport ? '/reports' : '/'}">${reopenReport ? copy.reports : copy.returnToCheckout}</a></section>`,
         !!response.locals.owner,
         '/',
         requestShop(response)
@@ -306,6 +318,72 @@ export function createApp(
   }
 
   if (sharedShops) {
+    const reportShopChanged = (response: Response) =>
+      requestError(response, 409, messages[requestLocale(response)].reportShopChanged, true);
+
+    function shopForReport(request: Request, response: Response, requireBinding = false) {
+      const shop = requestShop(response);
+      const binding = request.query.shop;
+      if (binding === undefined && !requireBinding) {
+        if (!shop) response.redirect(303, '/');
+        return shop;
+      }
+      if (!shop || binding !== shop.id) {
+        reportShopChanged(response);
+        return undefined;
+      }
+      return shop;
+    }
+
+    app.get('/reports', async (request, response) => {
+      const shop = shopForReport(request, response);
+      if (!shop) return;
+      const locale = requestLocale(response);
+      const query = parseReportQuery(request.query);
+      if (!query) return requestError(response, 400, messages[locale].reportInvalid, true);
+      const report = await repository.report(response.locals.sessionToken, shop.id, query);
+      if (!report) return reportShopChanged(response);
+      return response.send(reportPage(locale, shop, query, report));
+    });
+
+    app.get('/reports.csv', async (request, response) => {
+      const shop = shopForReport(request, response, true);
+      if (!shop) return;
+      const query = parseReportQuery(request.query);
+      const locale = requestLocale(response);
+      if (!query) return requestError(response, 400, messages[locale].reportInvalid, true);
+      const batches = repository.reportBatches(response.locals.sessionToken, shop.id, query);
+      try {
+        const first = (await batches.next()).value;
+        if (!first) return reportShopChanged(response);
+        if (response.destroyed) return;
+        response.attachment(`paynow-report-${query.from}-to-${query.to}.csv`);
+        response.type('text/csv; charset=utf-8');
+        const initialChunk = reportCsvHeader + first.map(reportCsvRow).join('');
+        async function* csv() {
+          yield initialChunk;
+          for await (const batch of batches) {
+            if (batch?.length) yield batch.map(reportCsvRow).join('');
+          }
+        }
+        await pipeline(Readable.from(csv(), { objectMode: false }), response);
+      } catch (error) {
+        if (!response.destroyed) throw error;
+        if (
+          !(
+            error &&
+            typeof error === 'object' &&
+            'code' in error &&
+            ['ERR_STREAM_PREMATURE_CLOSE', 'ECONNRESET'].includes(String(error.code))
+          )
+        ) {
+          console.error('POS report download failed');
+        }
+      } finally {
+        await batches.return();
+      }
+    });
+
     app.get('/shop/invite', (_request, response) => response.redirect(303, '/store'));
     app.post('/shop/invite', async (request, response) => {
       if (!matchesShop(request, response)) return shopError(response);

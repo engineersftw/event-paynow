@@ -6,6 +6,7 @@ import {
   truncateAnsi,
 } from '@event-paynow/paynow-qr';
 import type { Pool, PoolClient } from 'pg';
+import type { ReportQuery, ReportRow, ShopReport } from './report';
 
 export type Store = { display_name: string; proxy_type: ProxyType; proxy_value: string };
 export type Shop = Store & { id: string };
@@ -42,6 +43,35 @@ type RemoveResult = 'removed' | 'missing' | 'last';
 export type LoginAttempt = { state: string; nonce: string; verifier: string };
 
 const hash = (token: string) => createHash('sha256').update(token).digest('hex');
+
+const reportColumns =
+  'p.reference, p.description, p.amount_cents, p.status, p.created_at, p.received_at';
+const reportShop = `SELECT s.active_shop_id AS shop_id FROM sessions s
+  JOIN shop_members m ON m.account_id = s.account_id AND m.shop_id = s.active_shop_id
+  WHERE s.token_hash = $1 AND s.active_shop_id = $2 AND s.expires_at > now()`;
+const reportRange = `p.created_at >= ($3::date::timestamp AT TIME ZONE 'Asia/Singapore')
+  AND p.created_at < (($4::date + 1)::timestamp AT TIME ZONE 'Asia/Singapore')`;
+const reportStatus = '($5::text IS NULL OR p.status = $5)';
+const reportSortColumn = {
+  billed: 'created_at',
+  reference: 'reference',
+  amount: 'amount_cents',
+  status: 'status',
+  confirmed: 'received_at',
+};
+
+function reportOrder(query: ReportQuery, alias = 'p') {
+  const direction = query.direction === 'asc' ? 'ASC' : 'DESC';
+  const column = `${alias}.${reportSortColumn[query.sort]}`;
+  const nulls = query.sort === 'confirmed' ? ' NULLS LAST' : '';
+  const tie = query.sort === 'reference' ? '' : `, ${alias}.reference ${direction}`;
+  return `${column} ${direction}${nulls}${tie}`;
+}
+
+function reportParameters(token: string, shop: string, query: ReportQuery) {
+  const status = query.status === 'confirmed' ? 'received' : query.status;
+  return [hash(token), shop, query.from, query.to, status === 'all' ? null : status];
+}
 
 function paymentPayload(store: Store, reference: string, amountCents: number) {
   return buildPayNowPayload({
@@ -330,6 +360,85 @@ export class PosRepository {
       [scopeId(scope)]
     );
     return rows;
+  }
+
+  async report(token: string, shop: string, query: ReportQuery): Promise<ShopReport | undefined> {
+    const { rows } = await this.db.query<
+      ReportRow & {
+        billed: string;
+        confirmed: string;
+        matching_count: string;
+        page: number;
+        has_row: boolean;
+      }
+    >(
+      `SELECT totals.*, paging.page, result.reference IS NOT NULL AS has_row, result.*
+       FROM (${reportShop}) authorized
+       CROSS JOIN LATERAL (
+         SELECT coalesce(sum(p.amount_cents) FILTER (WHERE p.status IN ('pending', 'received')), 0) AS billed,
+                coalesce(sum(p.amount_cents) FILTER (WHERE p.status = 'received'), 0) AS confirmed,
+                count(*) FILTER (WHERE ${reportStatus}) AS matching_count
+         FROM payments p WHERE p.shop_id = authorized.shop_id AND ${reportRange}
+       ) totals
+       CROSS JOIN LATERAL (
+         SELECT least($6::integer, greatest((totals.matching_count - 1) / $7::integer + 1, 1))::integer AS page
+       ) paging
+       LEFT JOIN LATERAL (
+         SELECT ${reportColumns}
+         FROM payments p
+         WHERE p.shop_id = authorized.shop_id AND ${reportRange} AND ${reportStatus}
+         ORDER BY ${reportOrder(query)}
+         LIMIT $7 OFFSET ((paging.page::bigint - 1) * $7)
+       ) result ON true ORDER BY ${reportOrder(query, 'result')}`,
+      [...reportParameters(token, shop, query), query.page, query.size]
+    );
+    const first = rows[0];
+    if (!first) return undefined;
+    return {
+      billed: BigInt(first.billed),
+      confirmed: BigInt(first.confirmed),
+      count: Number(first.matching_count),
+      page: first.page,
+      rows: rows.filter((row) => row.has_row),
+    };
+  }
+
+  async *reportBatches(
+    token: string,
+    shop: string,
+    query: ReportQuery
+  ): AsyncGenerator<ReportRow[] | undefined, void> {
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+      const parameters = reportParameters(token, shop, query);
+      const authorization = await client.query(reportShop, parameters.slice(0, 2));
+      if (authorization.rowCount !== 1) {
+        yield undefined;
+        return;
+      }
+      await client.query(
+        `DECLARE report_export NO SCROLL CURSOR FOR
+         SELECT ${reportColumns} FROM payments p
+         JOIN (${reportShop}) authorized ON authorized.shop_id = p.shop_id
+         WHERE ${reportRange} AND ${reportStatus}
+         ORDER BY ${reportOrder(query)}`,
+        parameters
+      );
+      while (true) {
+        const { rows } = await client.query<ReportRow>('FETCH FORWARD 100 FROM report_export');
+        yield rows;
+        if (rows.length < 100) return;
+      }
+    } finally {
+      let discard = false;
+      try {
+        await client.query('ROLLBACK');
+      } catch {
+        discard = true;
+      }
+      client.release(discard);
+    }
   }
 
   async issue(scope: Scope, submission: string, amount: number, description: string | null = null) {

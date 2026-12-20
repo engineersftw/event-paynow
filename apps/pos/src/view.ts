@@ -1,6 +1,15 @@
 import { createHash } from 'node:crypto';
 import { formatCents } from '@event-paynow/paynow-qr';
 import { type Locale, languageNames, languageShort, messages } from './locale';
+import {
+  type ReportQuery,
+  reportAmount,
+  reportPageSizes,
+  reportPath,
+  reportSorts,
+  reportStatuses,
+  type ShopReport,
+} from './report';
 import type { Member, Payment, Shop, Store } from './repository';
 
 const entities: Record<string, string> = {
@@ -43,7 +52,7 @@ export function page(
 <form class="language-switch" method="post" action="/language" aria-label="${copy.language}">
 <input type="hidden" name="returnTo" value="${escapeHtml(returnTo)}">${languageButtons}
 </form></details></div>
-${signedIn ? `<nav class="account-nav">${shop ? `<span class="active-shop">${escapeHtml(shop.display_name)}</span><a class="switch-shop" href="/shops">${swapIcon}${copy.switchShop}</a>` : ''}<a href="/store">${copy.storeSettings}</a><form method="post" action="/auth/sign-out"><button class="quiet">${copy.signOut}</button></form></nav>` : ''}
+${signedIn ? `<nav class="account-nav">${shop ? `<span class="active-shop">${escapeHtml(shop.display_name)}</span><a class="switch-shop" href="/shops">${swapIcon}${copy.switchShop}</a><a href="/reports?shop=${escapeHtml(shop.id)}"${returnTo.startsWith('/reports?') ? ' aria-current="page"' : ''}>${copy.reports}</a>` : ''}<a href="/store">${copy.storeSettings}</a><form method="post" action="/auth/sign-out"><button class="quiet">${copy.signOut}</button></form></nav>` : ''}
 </header><main>${content}</main></body></html>`;
 }
 
@@ -276,6 +285,87 @@ const timestamp: Record<Locale, Intl.DateTimeFormat> = {
   'zh-Hans-SG': new Intl.DateTimeFormat('zh-Hans-SG', timestampOptions),
 };
 
+export function reportPage(locale: Locale, shop: Shop, query: ReportQuery, report: ShopReport) {
+  const copy = messages[locale];
+  const { size, status, sort, direction } = query;
+  const current = report.page;
+  const pages = Math.max(1, Math.ceil(report.count / size));
+  const link = (updates: Partial<ReportQuery>) =>
+    escapeHtml(reportPath(shop.id, { ...query, page: current, ...updates }));
+  const statuses = {
+    all: copy.reportAll,
+    pending: copy.pending,
+    confirmed: copy.reportReceived,
+    voided: copy.voided,
+  };
+  const labels = {
+    billed: copy.reportBilledAt,
+    reference: copy.reference,
+    amount: copy.amount,
+    status: copy.reportStatus,
+    confirmed: copy.reportConfirmedAt,
+  };
+  const [billed, reference, amount, statusHeader, confirmed] = reportSorts.map((column) => {
+    const active = sort === column;
+    const next = active && direction === 'asc' ? 'desc' : 'asc';
+    const ariaSort = active
+      ? ` aria-sort="${direction === 'asc' ? 'ascending' : 'descending'}"`
+      : '';
+    const arrow = active
+      ? ` <span aria-hidden="true">${direction === 'asc' ? '↑' : '↓'}</span>`
+      : '';
+    return `<th scope="col"${ariaSort}><a href="${link({ sort: column, direction: next, page: 1 })}">${labels[column]}${arrow}</a></th>`;
+  });
+  const time = (date: Date) =>
+    `<time datetime="${date.toISOString()}">${escapeHtml(timestamp[locale].format(date))}</time>`;
+  const rows = report.rows.map((row) => {
+    const label = statuses[row.status === 'received' ? 'confirmed' : row.status];
+    return `<tr><td>${time(row.created_at)}</td><td><a href="/payments/${row.reference}">${row.reference}</a></td>
+<td class="description">${escapeHtml(row.description ?? '')}</td><td class="report-money">${formatCents(row.amount_cents)}</td>
+<td><span class="badge ${row.status}">${label}</span></td><td>${row.received_at ? time(row.received_at) : '—'}</td></tr>`;
+  });
+  const option = (value: string | number, label: string | number, selected: boolean) =>
+    `<option value="${value}"${selected ? ' selected' : ''}>${label}</option>`;
+
+  return page(
+    locale,
+    copy.reports,
+    `<section class="card report" aria-labelledby="report-title">
+<h1 id="report-title">${copy.reports}</h1>
+<dl class="report-totals"><div><dt>${copy.reportBilled}</dt><dd>SGD ${reportAmount(report.billed)}</dd></div>
+<div><dt>${copy.reportConfirmed}</dt><dd>SGD ${reportAmount(report.confirmed)}</dd></div></dl>
+<p class="muted">${copy.reportTotalsHelp}</p>
+<form method="get" action="/reports" class="report-filters">
+${shopField(shop)}<input type="hidden" name="sort" value="${sort}"><input type="hidden" name="direction" value="${direction}">
+<div><label for="report-from">${copy.reportFrom}</label><input id="report-from" type="date" name="from" value="${query.from}" aria-describedby="report-date-help" required></div>
+<div><label for="report-to">${copy.reportTo}</label><input id="report-to" type="date" name="to" value="${query.to}" aria-describedby="report-date-help" required></div>
+<div><label for="report-status">${copy.reportStatus}</label><select id="report-status" name="status">${reportStatuses.map((value) => option(value, statuses[value], value === status)).join('')}</select></div>
+<div><label for="report-size">${copy.reportSize}</label><select id="report-size" name="size">${reportPageSizes.map((value) => option(value, value, value === size)).join('')}</select></div>
+<button>${copy.reportApply}</button></form>
+<div class="report-actions"><p id="report-date-help" class="muted">${copy.reportDateHelp}</p>
+<a href="${escapeHtml(reportPath(shop.id, query, true))}">${copy.reportDownload}</a></div>
+${
+  rows.length
+    ? `<div class="report-table" role="region" aria-labelledby="report-title" tabindex="0"><table>
+<thead><tr>${billed}${reference}<th scope="col">${copy.reportDescription}</th>${amount}${statusHeader}${confirmed}</tr></thead>
+<tbody>${rows.join('')}</tbody></table></div>`
+    : `<p>${copy.reportEmpty}</p>`
+}
+${
+  pages > 1
+    ? `<nav class="report-pagination" aria-label="${copy.reports}">
+${current > 1 ? `<a href="${link({ page: current - 1 })}" rel="prev">${copy.reportPrevious}</a>` : ''}
+<span>${copy.reportPage(current, pages)}</span>
+${current < pages ? `<a href="${link({ page: current + 1 })}" rel="next">${copy.reportNext}</a>` : ''}</nav>`
+    : ''
+}
+</section>`,
+    true,
+    reportPath(shop.id, { ...query, page: current }),
+    shop
+  );
+}
+
 export function paymentPage(
   locale: Locale,
   payment: Payment,
@@ -390,6 +480,10 @@ button,.button{display:inline-flex;align-items:center;justify-content:center;min
 .description{overflow-wrap:anywhere}
 .payment-edit{margin-top:1rem;text-align:left}.payment-edit summary{cursor:pointer;color:var(--accent)}.payment-edit form{margin-top:.75rem}
 .payment-links{display:flex;justify-content:space-between;gap:1rem;margin-top:1rem}.voided{background:#eee7f1;color:#55475c}
+.report-totals,.report-filters{display:flex;flex-wrap:wrap;gap:1rem;align-items:end}.report-totals div{flex:1 1 12rem;padding:1rem;background:#f6f3f8;border-radius:.65rem}.report-totals dd{font-size:1.5rem;font-weight:650;margin:0;font-variant-numeric:tabular-nums}
+.report-filters{margin-bottom:.55rem}.report-filters input[type=date],.report-filters select{min-height:2.85rem;margin:0;padding:.5rem;border:1px solid #a69ab2;border-radius:.65rem;background:#fff;color:inherit;font:inherit}
+.report-table{overflow-x:auto}.report-table table{border-collapse:collapse;width:100%;text-align:left}.report-table th,.report-table td{padding:.65rem .45rem;border-bottom:1px solid var(--line);vertical-align:top}.report-table th,.report-table time,.report-money{white-space:nowrap}.report-table .description{min-width:9rem;white-space:pre-wrap}.report-table .badge{margin:0}
+.report-pagination{margin-top:1rem}.report-actions{display:flex;align-items:baseline;justify-content:space-between;gap:.75rem;flex-wrap:wrap;margin-bottom:1rem}.report-actions p{margin:0}
 button:hover,.button:hover{background:#4d2068}.quiet{background:transparent;color:var(--accent);padding:.15rem}.quiet:hover{background:#f3edf7}
 `;
 
