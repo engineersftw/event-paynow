@@ -14,28 +14,30 @@ test.skipIf(!testDatabaseUrl).for([false, true])(
     const app = await httpApp(t, new PosRepository(pool), undefined, sharedShops);
     const first = await app.signIn('first');
     const second = await app.signIn('second');
-    for (const session of [first, second]) {
-      expect((await app.post(sharedShops ? '/shops/new' : '/store', store, session)).status).toBe(
-        303
-      );
-    }
     await pool.query('UPDATE accounts SET name = $1 WHERE subject = $2', ['<First & Co>', 'first']);
     await pool.query("UPDATE accounts SET name = ' ' WHERE subject = 'second'");
-    const header = async (session?: string) =>
-      (await (await app.get('/', session)).text()).split('</header>')[0];
-    const [firstHeader, secondHeader] = await Promise.all([header(first), header(second)]);
-    expect(firstHeader).toContain(
-      '<span class="account-name">&lt;First &amp; Co&gt;</span><form method="post" action="/auth/sign-out">'
-    );
-    expect(firstHeader).not.toContain('second@example.com');
-    expect(secondHeader).toContain('<span class="account-name">second@example.com</span>');
-    expect(secondHeader).not.toContain('&lt;First');
+    const profile = async (session: string) => {
+      const response = await app.get('/profile', session);
+      expect(response.status).toBe(200);
+      expect(response.headers.get('cache-control')).toBe('no-store');
+      return response.text();
+    };
+    const [firstProfile, secondProfile] = await Promise.all([profile(first), profile(second)]);
+    expect(firstProfile).toContain('<p class="profile-name">&lt;First &amp; Co&gt;</p>');
+    expect(firstProfile.includes('class="shop-menu"')).toBe(sharedShops);
+    expect(firstProfile).not.toContain('second@example.com');
+    expect(secondProfile).toContain('<p class="profile-name">second@example.com</p>');
+    expect(secondProfile).not.toContain('&lt;First');
     await pool.query("UPDATE accounts SET email = NULL WHERE subject = 'second'");
-    expect(await header(second)).toContain('<span class="account-name">Shopkeeper</span>');
-    expect(await header(`${second}; pos_locale=zh-Hans-SG`)).toContain(
-      '<span class="account-name">店铺成员</span>'
+    expect(await profile(second)).toContain('<p class="profile-name">Shopkeeper</p>');
+    expect(await profile(`${second}; pos_locale=zh-Hans-SG`)).toContain(
+      '<p class="profile-name">店铺成员</p>'
     );
-    expect(await header()).not.toMatch(/account-name|auth\/sign-out/);
+    const anonymous = await app.get('/profile');
+    expect(anonymous.status).toBe(401);
+    expect(await anonymous.text()).not.toMatch(
+      /profile-name|auth\/sign-out|href="\/profile"|shop-menu/
+    );
   }
 );
 
@@ -49,6 +51,9 @@ test.skipIf(!testDatabaseUrl)('keeps the header usable in portrait and landscape
   const shopName = 'NorthCounter'.repeat(6);
   await pool.query('UPDATE accounts SET name = $1 WHERE id = $2', [name, owner]);
   await app.post('/shops/new', store, session);
+  for (const index of Array.from({ length: 8 }, (_, index) => index + 1)) {
+    await app.post('/shops/new', { ...store, name: `Counter ${index}` }, session);
+  }
   await app.post('/shops/new', { ...store, name: shopName }, session);
   const shop = (await repo.shops(owner)).find((shop) => shop.display_name === shopName)!;
   const sale = await app.post(
@@ -60,7 +65,11 @@ test.skipIf(!testDatabaseUrl)('keeps the header usable in portrait and landscape
 
   const browser = await chromium.launch();
   try {
-    const page = await browser.newPage({ viewport: { width: 320, height: 650 } });
+    const page = await browser.newPage({
+      viewport: { width: 320, height: 650 },
+      hasTouch: true,
+      javaScriptEnabled: false,
+    });
     page.setDefaultTimeout(5000);
     await page.context().addCookies([
       { name: 'pos_session', value: session.slice('pos_session='.length), url: app.origin },
@@ -68,8 +77,13 @@ test.skipIf(!testDatabaseUrl)('keeps the header usable in portrait and landscape
     ]);
     const header = page.locator('header');
     const activeShop = header.getByRole('link', { name: shopName });
+    const profile = header.locator('.profile-link');
+    const profileName = page.locator('.profile-name');
+    const signOut = page.locator('.profile-sign-out');
     const language = header.locator('.language-menu summary');
     const textSize = header.locator('.text-size-menu summary');
+    const shopMenu = header.locator('.shop-menu');
+    const shopTrigger = shopMenu.locator('summary');
     const noPageOverflow = async () =>
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
         page.viewportSize()?.width
@@ -87,8 +101,26 @@ test.skipIf(!testDatabaseUrl)('keeps the header usable in portrait and landscape
       await header.getByRole('button', { name: label, exact: true }).click();
       expect(await page.locator('html').getAttribute('lang')).toBe(locale);
       await noPageOverflow();
-      expect(await header.locator('.account-name').textContent()).toBe(name);
-      expect(await header.locator('.header-account button').isVisible()).toBe(true);
+      expect(await header.textContent()).not.toContain(name);
+      expect(await header.locator('[action="/auth/sign-out"]').count()).toBe(0);
+      await shopTrigger.tap();
+      const panel = shopMenu.locator('.shop-options');
+      expect(
+        await panel.evaluate(
+          (element) =>
+            element.scrollHeight > element.clientHeight &&
+            element.scrollWidth === element.clientWidth
+        )
+      ).toBe(true);
+      expect(await panel.locator('[aria-current=true]').textContent()).toBe(shopName);
+      expect(await panel.locator(':scope > :last-child').getAttribute('href')).toBe('/shops');
+      await noPageOverflow();
+      await shopTrigger.tap();
+      await profile.click();
+      expect(new URL(page.url()).pathname).toBe('/profile');
+      expect(await profileName.textContent()).toBe(name);
+      expect(await signOut.isVisible()).toBe(true);
+      await noPageOverflow();
       expect(await activeShop.isVisible()).toBe(true);
       expect(await textSize.isVisible()).toBe(true);
       const fontSize = await activeShop.evaluate((link) => ({
@@ -96,6 +128,7 @@ test.skipIf(!testDatabaseUrl)('keeps the header usable in portrait and landscape
         neighbor: Number.parseFloat(getComputedStyle(link.nextElementSibling!).fontSize),
       }));
       expect(fontSize.shop).toBeGreaterThan(fontSize.neighbor);
+      await activeShop.click();
     }
     for (const viewport of [
       { width: 667, height: 375 },
@@ -103,14 +136,12 @@ test.skipIf(!testDatabaseUrl)('keeps the header usable in portrait and landscape
     ]) {
       await page.setViewportSize(viewport);
       await noPageOverflow();
-      const centers = await header
-        .locator('a, .account-name, .header-account button, summary')
-        .evaluateAll((elements) =>
-          elements.map((element) => {
-            const { top, height } = element.getBoundingClientRect();
-            return top + height / 2;
-          })
-        );
+      const centers = await header.locator('a:visible, summary').evaluateAll((elements) =>
+        elements.map((element) => {
+          const { top, height } = element.getBoundingClientRect();
+          return top + height / 2;
+        })
+      );
       expect(Math.max(...centers) - Math.min(...centers)).toBeLessThan(6);
       expect(
         await header.locator('.header-row').evaluate((row) => row.scrollWidth > row.clientWidth)
@@ -119,12 +150,12 @@ test.skipIf(!testDatabaseUrl)('keeps the header usable in portrait and landscape
     await header.locator('.brand').focus();
     for (const selector of [
       '.active-shop',
-      '.switch-shop',
       'a[href^="/reports"]',
       'a[href="/store"]',
-      '.header-account button',
+      '.shop-menu summary',
       '.text-size-menu summary',
       '.language-menu summary',
+      '.profile-link',
     ]) {
       await page.keyboard.press('Tab');
       expect(
@@ -136,14 +167,38 @@ test.skipIf(!testDatabaseUrl)('keeps the header usable in portrait and landscape
     await textSize.click();
     await header.getByRole('button', { name: 'Standard', exact: true }).click();
     expect(await page.locator('html').getAttribute('data-text')).toBeNull();
-    await header.getByRole('link', { name: 'Switch shop' }).click();
-    await page.getByRole('button', { name: 'North counter', exact: true }).click();
+    await shopTrigger.press('Enter');
+    expect(await shopMenu.locator('.shop-options').isVisible()).toBe(true);
+    await shopMenu.getByRole('button', { name: 'North counter', exact: true }).press('Enter');
     await header.getByRole('link', { name: 'North counter', exact: true }).waitFor();
-    const signOut = header.getByRole('button', { name: 'Sign out' });
+    expect(new URL(page.url()).pathname).toBe('/');
+    await shopTrigger.tap();
+    await shopMenu.getByRole('button', { name: shopName, exact: true }).tap();
+    await activeShop.waitFor();
+    await shopTrigger.tap();
+    await shopMenu.getByRole('link', { name: 'All shops' }).tap();
+    await page.waitForURL('**/shops');
+    await profile.click();
+    const profileFont = await profileName.evaluate((element) =>
+      Number.parseFloat(getComputedStyle(element).fontSize)
+    );
+    const signOutFont = await signOut.evaluate((element) =>
+      Number.parseFloat(getComputedStyle(element).fontSize)
+    );
+    expect(signOutFont).toBeLessThan(profileFont);
+    await language.click();
+    await header.getByRole('button', { name: '简体中文', exact: true }).click();
+    expect(new URL(page.url()).pathname).toBe('/profile');
+    expect(await page.locator('html').getAttribute('lang')).toBe('zh-Hans-SG');
+    await textSize.click();
+    await header.locator('button[value="larger"]').click();
+    expect(new URL(page.url()).pathname).toBe('/profile');
+    expect(await page.locator('html').getAttribute('data-text')).toBe('larger');
     await signOut.press('Enter');
-    await page.getByRole('link', { name: 'Continue with Google' }).waitFor();
-    expect(await header.locator('.account-name').count()).toBe(0);
+    await page.getByRole('link', { name: '使用 Google 账号登录' }).waitFor();
+    expect(await profile.count()).toBe(0);
     expect(await signOut.count()).toBe(0);
+    expect((await app.get('/profile', session)).status).toBe(401);
   } finally {
     await browser.close();
   }

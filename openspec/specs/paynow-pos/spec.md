@@ -257,41 +257,21 @@ Any shop member SHALL be able to generate a one-time invite link for that shop t
 - **WHEN** a member uses "Invite a shopkeeper" in Store settings
 - **THEN** the POS shows the one-time link on the Store settings page for that shop
 
-### Requirement: The header identifies the signed-in account
-
-The POS SHALL display the current account's Google display name in the top-right header, followed by Sign out. The label SHALL fall back to the account's email and then to the localized Shopkeeper label. The header SHALL show account identity and Sign out only while signed in, and render the identity as plain text.
-
-#### Scenario: A shopkeeper checks who is signed in
-- **WHEN** a shopkeeper opens checkout, a payment detail, Reports, settings, or shop selection
-- **THEN** the header displays their own account identity next to Sign out, regardless of the selected shop
-
-#### Scenario: Profile information is incomplete
-- **WHEN** the signed-in account has no stored display name, or has neither a stored name nor email
-- **THEN** the header displays the email if present or the localized Shopkeeper label
-
-#### Scenario: The shopkeeper signs out from the header
-- **WHEN** a shopkeeper activates Sign out using a pointer or keyboard
-- **THEN** their session ends and the POS returns to the public landing page without the identity or sign-out controls
-
-#### Scenario: Header labels are long at the largest text size
-- **WHEN** a shopkeeper views the POS at 320 px width with Extra large text and long account and shop names
-- **THEN** the names, Sign out, checkout link, text size control and language control remain readable and reachable without horizontal page scrolling
-
 ### Requirement: The POS header uses one row in landscape
 
-In landscape orientation, the POS SHALL place the logo, shop name, navigation links, account identity, Sign out, and text size and language controls on one row whenever those items are present. At widths where the row cannot fit, overflow SHALL be reachable within the header by touch and keyboard. The page SHALL fit the viewport horizontally.
+In landscape orientation, the POS SHALL align the logo, shop name, navigation links, shop dropdown, Profile link, text size and language controls on one row whenever those items are present. At widths where the row cannot fit, overflow SHALL be reachable within the header by touch and keyboard. The page SHALL fit the viewport horizontally.
 
 #### Scenario: A shopkeeper rotates the device
 - **WHEN** a shopkeeper rotates from portrait to landscape on an authenticated page
 - **THEN** the header items align on one row and continue to provide their usual navigation and actions
 
 #### Scenario: Long labels exceed the available width in landscape
-- **WHEN** a shopkeeper opens a narrow landscape viewport with Extra large text and long account or shop labels
-- **THEN** the header remains on one row, all links and controls can be reached, and the preference menus stay usable
+- **WHEN** a shopkeeper opens a narrow landscape viewport with Extra large text and long shop names
+- **THEN** the header remains on one row, all links and controls can be reached, and the shop and preference dropdowns open without clipping
 
 ### Requirement: Users choose an active shop
 
-The POS SHALL offer a switcher listing only shops the signed-in user belongs to, show the active shop, and remember the selection for the signed-in session. The active shop name SHALL be larger than the adjacent navigation links and link to the active shop's checkout. A separate control with an icon and the label "Switch shop" SHALL lead to the shop list. The shop list SHALL show each shop as a full-width button with clear spacing between buttons, marking the active shop. Checkout, its recent payments, and shop settings SHALL operate in that shop. Payment and settings submissions SHALL stay bound to the shop shown when the form was rendered.
+The POS SHALL offer a switcher listing only shops the signed-in user belongs to, show the active shop, and remember the selection for the signed-in session. The active shop name SHALL be larger than the adjacent navigation links and link to the active shop's checkout. With shared shops enabled, the header SHALL offer an icon-only shop dropdown with a localized Switch shop tooltip and accessible name. The full shop list SHALL show each shop as a full-width button with clear spacing between buttons, marking the active shop. Checkout, its recent payments, and shop settings SHALL operate in that shop. Payment and settings submissions SHALL stay bound to the shop shown when the form was rendered.
 
 #### Scenario: A user has several shops
 - **WHEN** a user signs in with several shops and no active selection
@@ -311,13 +291,26 @@ The POS SHALL offer a switcher listing only shops the signed-in user belongs to,
 - **THEN** the QR uses that shop's PayNow destination and the sale appears only in that shop's history
 
 #### Scenario: The shopkeeper wants another shop
-- **WHEN** a shopkeeper looks at the header on checkout
-- **THEN** the larger shop name links to checkout, and the separate "Switch shop" control with an icon opens the shop list
-- **AND** each shop in the list can be tapped as a button at least 44 px high
+- **WHEN** a shopkeeper opens the header dropdown by touch, pointer or keyboard
+- **THEN** it lists their shops, marks the active one when present, and ends with an All shops link to `/shops`
+- **AND** each shop on the full shop list can be tapped as a button at least 44 px high
+
+#### Scenario: The shopkeeper selects a different shop directly
+- **WHEN** a shopkeeper selects another shop from the dropdown
+- **THEN** that shop becomes active for their session and its checkout opens
+- **AND** a selection submitted after membership is revoked is rejected without changing the active shop
 
 #### Scenario: The shopkeeper returns to checkout
 - **WHEN** a shopkeeper activates the active shop's name from a payment detail, report or settings
 - **THEN** the POS opens checkout at the home URL for the active shop without submitting a transaction
+
+#### Scenario: The shop dropdown is unavailable
+- **WHEN** a visitor is signed out or shared shops are disabled
+- **THEN** the header omits the shop dropdown
+
+#### Scenario: The shop menu is opened on a narrow screen
+- **WHEN** a shopkeeper opens the menu at 320 px with Extra large text or with more entries than fit on screen
+- **THEN** shop names remain readable and the choices and final link can be reached without sideways page scrolling
 
 ### Requirement: Existing shops and payments survive the membership migration
 
@@ -659,3 +652,32 @@ The POS SHALL show the localized payment method on recent payments, detail and r
 #### Scenario: A previously issued PayNow sale is reopened after upgrade
 - **WHEN** the shopkeeper opens a PayNow record that predates payment method tracking
 - **THEN** it is labeled PayNow and retains its original reference, status, amount and QR behavior
+
+### Requirement: Shopkeepers can view their profile and sign out
+
+The POS SHALL show an icon link with a localized Profile label in the signed-in header. The link SHALL open the private, non-cacheable `/profile` page for the current account. Account identity and Sign out SHALL appear in the profile content, outside the shared header. Sign out SHALL use smaller text than the displayed account name and remain operable by pointer and keyboard.
+
+#### Scenario: A shopkeeper checks who is signed in
+- **WHEN** a signed-in shopkeeper opens Profile, including before selecting or setting up a shop
+- **THEN** the page displays their own Google display name as plain text
+
+#### Scenario: Profile information is incomplete
+- **WHEN** the signed-in account has no stored display name, or has neither a stored name nor email
+- **THEN** the profile displays the email if present or the localized Shopkeeper label
+
+#### Scenario: A signed-out visitor requests the profile
+- **WHEN** a visitor without a valid session requests `/profile`
+- **THEN** the POS offers sign-in without exposing any account identity or sign-out control
+- **AND** Profile is absent from the signed-out header
+
+#### Scenario: The shopkeeper signs out from Profile
+- **WHEN** a shopkeeper activates Sign out from Profile
+- **THEN** their session ends and the POS returns to the public landing page
+
+#### Scenario: A shopkeeper adjusts profile preferences
+- **WHEN** a shopkeeper changes the language or text size while viewing Profile
+- **THEN** the POS keeps them on Profile and applies the selected preference
+
+#### Scenario: The profile is viewed with extra large text
+- **WHEN** a shopkeeper with a long account name views Profile at 320 px with Extra large text
+- **THEN** the name and Sign out remain readable and reachable without sideways page scrolling
