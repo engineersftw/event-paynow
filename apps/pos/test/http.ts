@@ -16,7 +16,12 @@ export const fakeIdentity: IdentityProvider = {
   async identify(url) {
     const code = url.searchParams.get('code');
     if (!code || code === 'rejected') throw new Error('Invalid mock code');
-    return { issuer: 'https://identity.example', subject: code };
+    return {
+      issuer: 'https://identity.example',
+      subject: code,
+      name: `User ${code}`,
+      email: `${code}@example.com`,
+    };
   },
 };
 

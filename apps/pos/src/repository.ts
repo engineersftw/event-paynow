@@ -9,6 +9,12 @@ import type { Pool, PoolClient } from 'pg';
 
 export type Store = { display_name: string; proxy_type: ProxyType; proxy_value: string };
 export type Shop = Store & { id: string };
+export type Member = {
+  id: string;
+  name: string | null;
+  email: string | null;
+  joined_at: Date | null;
+};
 type Scope = string | { shopId: string; account: string };
 const scopeColumn = (scope: Scope) => (typeof scope === 'string' ? 'owner_id' : 'shop_id');
 const scopeId = (scope: Scope) => (typeof scope === 'string' ? scope : scope.shopId);
@@ -32,6 +38,7 @@ export type Payment = {
   received_by: string | null;
   voided_at: Date | null;
 };
+type RemoveResult = 'removed' | 'missing' | 'last';
 export type LoginAttempt = { state: string; nonce: string; verifier: string };
 
 const hash = (token: string) => createHash('sha256').update(token).digest('hex');
@@ -101,6 +108,41 @@ export class PosRepository {
     return rows[0];
   }
 
+  async members(shop: string) {
+    const { rows } = await this.db.query<Member>(
+      `SELECT a.id, a.name, a.email, m.joined_at
+       FROM shop_members m JOIN accounts a ON a.id = m.account_id
+       WHERE m.shop_id = $1 ORDER BY m.joined_at NULLS FIRST, a.id`,
+      [shop]
+    );
+    return rows;
+  }
+
+  /** Removes `target` from the shop for `actor` (a member). Leaving is `target === actor`. */
+  async removeMember(actor: string, shop: string, target: string) {
+    // Inside writeInShop we already hold a transaction; a second one would wait on its session lock.
+    const work = async (repo: PosRepository): Promise<RemoveResult> => {
+      // Lock the membership rows so two concurrent removals cannot empty the shop.
+      const { rows } = await repo.db.query<{ account_id: string }>(
+        'SELECT account_id FROM shop_members WHERE shop_id = $1 FOR UPDATE',
+        [shop]
+      );
+      const ids = rows.map((row) => row.account_id);
+      if (!ids.includes(actor) || !ids.includes(target)) return 'missing';
+      if (ids.length < 2) return 'last';
+      await repo.db.query('DELETE FROM shop_members WHERE shop_id = $1 AND account_id = $2', [
+        shop,
+        target,
+      ]);
+      await repo.db.query(
+        'UPDATE sessions SET active_shop_id = NULL WHERE account_id = $1 AND active_shop_id = $2',
+        [target, shop]
+      );
+      return 'removed';
+    };
+    return this.db === this.pool ? this.transaction(work) : work(this);
+  }
+
   async createInvitation(account: string, shop: string, token: string) {
     const { rowCount } = await this.db.query(
       `INSERT INTO shop_invitations (token_hash, shop_id, invited_by, expires_at)
@@ -152,11 +194,15 @@ export class PosRepository {
     });
   }
 
-  async account(issuer: string, subject: string) {
+  async account(issuer: string, subject: string, profile: { name?: string; email?: string } = {}) {
+    // A missing claim keeps the stored value instead of erasing it.
     const { rows } = await this.db.query<{ id: string }>(
-      `INSERT INTO accounts (id, issuer, subject) VALUES ($1, $2, $3)
-       ON CONFLICT (issuer, subject) DO UPDATE SET subject = EXCLUDED.subject RETURNING id`,
-      [randomUUID(), issuer, subject]
+      `INSERT INTO accounts (id, issuer, subject, name, email) VALUES ($1, $2, $3, $4, $5)
+       ON CONFLICT (issuer, subject) DO UPDATE SET
+         name = COALESCE(EXCLUDED.name, accounts.name),
+         email = COALESCE(EXCLUDED.email, accounts.email)
+       RETURNING id`,
+      [randomUUID(), issuer, subject, profile.name ?? null, profile.email ?? null]
     );
     return rows[0]!.id;
   }

@@ -17,6 +17,7 @@ test.skipIf(!testDatabaseUrl)('shopkeeper completes a sale in a mobile browser',
     });
     page.setDefaultTimeout(8000);
     await page.goto(app.origin);
+    await page.locator('.language-menu summary').click();
     await page.getByRole('button', { name: '简体中文' }).press('Enter');
     await page.getByRole('link', { name: '使用 Google 账号登录' }).click();
     await page.getByRole('heading', { name: '设置店铺' }).waitFor();
@@ -38,6 +39,7 @@ test.skipIf(!testDatabaseUrl)('shopkeeper completes a sale in a mobile browser',
     await chineseQr.evaluate((element) => (element as HTMLImageElement).decode());
     assert.ok(await chineseQr.isVisible());
     const qrSource = await chineseQr.getAttribute('src');
+    await page.locator('.language-menu summary').click();
     await page.getByRole('button', { name: 'English' }).click();
     const qr = page.getByRole('img', { name: /Scan with a banking app/ });
     await qr.evaluate((element) => (element as HTMLImageElement).decode());

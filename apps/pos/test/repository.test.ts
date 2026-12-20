@@ -31,9 +31,9 @@ test.skipIf(!testDatabaseUrl)(
     await assert.rejects(pool.query("UPDATE payments SET status = 'received'"), { code: '23514' });
     await assert.rejects(
       pool.query("UPDATE payments SET status = 'received', received_at = now(), received_by = $1", [
-        outsider,
+        randomUUID(),
       ]),
-      { code: '23503', constraint: 'payments_shop_receiver_fkey' }
+      { code: '23503', constraint: 'payments_received_by_fkey' }
     );
     await assert.rejects(pool.query('INSERT INTO payments SELECT * FROM payments'), {
       code: '23505',
@@ -64,5 +64,55 @@ test.skipIf(!testDatabaseUrl)(
       (await pool.query("SELECT id FROM stores WHERE display_name = 'Orphan'")).rowCount,
       0
     );
+  }
+);
+
+test.skipIf(!testDatabaseUrl)(
+  'members can be listed, removed and leave, but the last one stays',
+  async (t) => {
+    const pool = await testDatabase(t);
+    await migrate(pool);
+    const repo = new PosRepository(pool);
+    const a = await repo.account('issuer', 'a', { name: 'Ann', email: 'ann@example.com' });
+    const b = await repo.account('issuer', 'b');
+    const c = await repo.account('issuer', 'c');
+    const shop = await repo.createShop(a, {
+      display_name: 'Team shop',
+      proxy_type: 'mobile',
+      proxy_value: '+6591234567',
+    });
+    for (const id of [b, c])
+      await pool.query('INSERT INTO shop_members (shop_id, account_id) VALUES ($1, $2)', [
+        shop.id,
+        id,
+      ]);
+    // A missing claim must not erase a stored name.
+    await repo.account('issuer', 'a');
+    const listed = await repo.members(shop.id);
+    assert.equal(listed.length, 3);
+    assert.deepEqual(
+      listed.find((member) => member.id === a),
+      { id: a, name: 'Ann', email: 'ann@example.com', joined_at: listed[0]!.joined_at }
+    );
+
+    const outsider = await repo.account('issuer', 'outsider');
+    assert.equal(await repo.removeMember(outsider, shop.id, b), 'missing');
+    assert.equal(await repo.removeMember(a, shop.id, outsider), 'missing');
+
+    const token = await repo
+      .saveSession('tok-b', b, new Date(Date.now() + 60_000))
+      .then(() => 'tok-b');
+    await repo.selectShop(token, shop.id);
+    assert.equal(await repo.removeMember(a, shop.id, b), 'removed');
+    assert.equal(await repo.shop(b, shop.id), undefined);
+    assert.equal((await repo.sessionShop(token))?.active_shop_id, null);
+
+    // Two members left: both try to leave at once, so exactly one succeeds.
+    const results = await Promise.all([
+      repo.removeMember(a, shop.id, a),
+      repo.removeMember(c, shop.id, c),
+    ]);
+    assert.deepEqual([...results].sort(), ['last', 'removed']);
+    assert.equal((await repo.members(shop.id)).length, 1);
   }
 );

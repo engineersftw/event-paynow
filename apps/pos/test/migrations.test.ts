@@ -69,6 +69,14 @@ test.skipIf(!testDatabaseUrl)(
       (await legacy.query('SELECT reference, amount_cents, status FROM payments')).rows
     ).toEqual([{ reference: 'TESTSHOPAA', amount_cents: 1250, status: 'pending' }]);
     expect((await fresh.query('SELECT reference FROM payments')).rows).toEqual([]);
+    // Existing rows keep unknown profile data and join dates; new rows get a join date.
+    expect(
+      (
+        await legacy.query(
+          'SELECT a.name, a.email, m.joined_at FROM accounts a JOIN shop_members m ON m.account_id = a.id'
+        )
+      ).rows
+    ).toEqual([{ name: null, email: null, joined_at: null }]);
     expect((await legacy.query('SELECT shop_id, account_id FROM shop_members')).rows).toEqual(
       (await legacy.query('SELECT shop_id, owner_id AS account_id FROM payments')).rows
     );

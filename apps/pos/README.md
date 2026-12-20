@@ -13,9 +13,11 @@ Select **English** or **简体中文** in the header before or after signing in.
 
 ## Operating multiple shops
 
-When shared shops are enabled, select the active shop name in the header to switch shops or create another one. Each shop has its own PayNow destination and recent payments. The selection lasts for the current sign-in session. A tab left open on the previous shop will ask you to reopen checkout before submitting a payment or settings change.
+When shared shops are enabled, use **Switch shop** next to the shop name in the header to switch shops or create another one. Each shop has its own PayNow destination and recent payments. The selection lasts for the current sign-in session. A tab left open on the previous shop will ask you to reopen checkout before submitting a payment or settings change.
 
-To share the selected shop, open **Invite a shopkeeper**, create a link, and send it privately. The first recipient to sign in with Google and accept within 24 hours joins the shop. Members can see the shop's payments, change payment and shop settings, and invite others. The recipient can switch between this shop and their other shops from the header.
+To share the selected shop, open **Store settings**, choose **Create invite link** under **Invite a shopkeeper**, and send the link privately. The first recipient to sign in with Google and accept within 24 hours joins the shop. Members can see the shop's payments, change payment and shop settings, and invite others. The recipient can switch between this shop and their other shops from the header.
+
+**Store settings** also lists the shop's shopkeepers with their Google name, email and join date (a shopkeeper who has not signed in since the profile fields were added shows as "Shopkeeper"). Any member can remove another member, and any member can leave. The last member cannot be removed and cannot leave. A removed member loses access at once; payments they recorded stay in the history.
 
 ## Local environment
 
@@ -78,7 +80,7 @@ For a managed deployment, follow [Cloudflare Containers with Supabase](#cloudfla
 
 ## 2. Configure Google sign-in
 
-In Google Cloud, configure the OAuth consent screen and create a **Web application** client for this deployment. Add the exact authorized redirect URI, for example `https://pos-paynow.engineers.sg/auth/callback`. Use the resulting client ID and secret in the app environment. [Google OAuth setup](https://developers.google.com/identity/openid-connect/openid-connect#setup)
+In Google Cloud, configure the OAuth consent screen and create a **Web application** client for this deployment. Add the exact authorized redirect URI, for example `https://pos-paynow.engineers.sg/auth/callback`. The POS requests the `openid`, `profile` and `email` scopes to show shopkeepers' names and emails to other members of the same shop. Use the resulting client ID and secret in the app environment. [Google OAuth setup](https://developers.google.com/identity/openid-connect/openid-connect#setup)
 
 ## 3. Set the environment
 

@@ -6,11 +6,11 @@ import { isLocale, type Locale, localeFromPreference, messages } from './locale'
 import type { Payment, PosRepository, Shop } from './repository';
 import {
   checkoutPage,
-  inviteCreatePage,
   inviteLandingPage,
   invitePage,
   page,
   paymentPage,
+  removeMemberPage,
   shopsPage,
   storePage,
   stylesheet,
@@ -217,7 +217,10 @@ export function createApp(
     } catch {
       return invalid();
     }
-    const owner = await repository.account(account.issuer, account.subject);
+    const owner = await repository.account(account.issuer, account.subject, {
+      ...(account.name && { name: account.name }),
+      ...(account.email && { email: account.email }),
+    });
     const previous = cookie(request, sessionCookie);
     if (previous) await repository.removeSession(previous);
     const session = randomToken();
@@ -296,11 +299,7 @@ export function createApp(
   }
 
   if (sharedShops) {
-    app.get('/shop/invite', (_request, response) => {
-      const shop = requestShop(response);
-      if (!shop) return response.redirect(303, '/');
-      return response.send(inviteCreatePage(requestLocale(response), shop));
-    });
+    app.get('/shop/invite', (_request, response) => response.redirect(303, '/store'));
     app.post('/shop/invite', async (request, response) => {
       if (!matchesShop(request, response)) return shopError(response);
       const shop = requestShop(response)!;
@@ -309,9 +308,36 @@ export function createApp(
         repo.createInvitation(response.locals.owner, shop.id, token)
       );
       if (!created) return shopError(response);
-      return response
-        .status(201)
-        .send(inviteCreatePage(requestLocale(response), shop, `${origin}/invite/open#${token}`));
+      return response.status(201).send(
+        storePage(requestLocale(response), shop, undefined, shop, false, {
+          members: await repository.members(shop.id),
+          you: response.locals.owner,
+          link: `${origin}/invite/open#${token}`,
+        })
+      );
+    });
+    app.get('/store/members/:account/remove', async (request, response) => {
+      const shop = requestShop(response);
+      const member = shop
+        ? (await repository.members(shop.id)).find((row) => row.id === request.params.account)
+        : undefined;
+      if (!shop || !member) return response.redirect(303, '/store');
+      return response.send(
+        removeMemberPage(requestLocale(response), shop, member, member.id === response.locals.owner)
+      );
+    });
+    app.post('/store/members/:account/remove', async (request, response) => {
+      if (!matchesShop(request, response)) return shopError(response);
+      const shop = requestShop(response)!;
+      const target = request.params.account;
+      if (!uuidPattern.test(target)) return response.redirect(303, '/store');
+      const result = await writeInShop(response, (repo) =>
+        repo.removeMember(response.locals.owner, shop.id, target)
+      );
+      if (result === 'last') {
+        return requestError(response, 409, messages[requestLocale(response)].lastShopkeeper);
+      }
+      return response.redirect(303, target === response.locals.owner ? '/' : '/store');
     });
     app.get('/invite', async (request, response) => {
       const token = cookie(request, inviteCookie);
@@ -394,7 +420,18 @@ export function createApp(
     const shop = requestShop(response);
     if (sharedShops && !shop) return response.redirect(303, '/');
     const store = shop ?? (await repository.store(response.locals.owner));
-    return response.send(storePage(requestLocale(response), store, undefined, shop));
+    return response.send(
+      storePage(
+        requestLocale(response),
+        store,
+        undefined,
+        shop,
+        false,
+        sharedShops && shop
+          ? { members: await repository.members(shop.id), you: response.locals.owner }
+          : undefined
+      )
+    );
   });
 
   function saveStore(create = false) {

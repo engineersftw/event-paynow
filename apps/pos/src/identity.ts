@@ -3,7 +3,10 @@ import type { LoginAttempt } from './repository';
 
 export interface IdentityProvider {
   authorize(attempt: LoginAttempt): Promise<URL>;
-  identify(url: URL, attempt: LoginAttempt): Promise<{ issuer: string; subject: string }>;
+  identify(
+    url: URL,
+    attempt: LoginAttempt
+  ): Promise<{ issuer: string; subject: string; name?: string; email?: string }>;
 }
 
 export function googleIdentity(
@@ -28,7 +31,7 @@ export function googleIdentity(
     async authorize(attempt) {
       return oidc.buildAuthorizationUrl(await configuration(), {
         redirect_uri: redirect,
-        scope: 'openid',
+        scope: 'openid profile email',
         state: attempt.state,
         nonce: attempt.nonce,
         code_challenge: await oidc.calculatePKCECodeChallenge(attempt.verifier),
@@ -43,7 +46,14 @@ export function googleIdentity(
       });
       const claims = tokens.claims();
       if (!claims) throw new Error('Missing Google identity.');
-      return { issuer: 'https://accounts.google.com', subject: claims.sub };
+      const text = (value: unknown) =>
+        typeof value === 'string' && value.trim() ? value.trim().slice(0, 200) : undefined;
+      return {
+        issuer: 'https://accounts.google.com',
+        subject: claims.sub,
+        ...(text(claims.name) && { name: text(claims.name)! }),
+        ...(text(claims.email) && { email: text(claims.email)! }),
+      };
     },
   };
 }
