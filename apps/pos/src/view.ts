@@ -578,7 +578,7 @@ button,.button{display:inline-flex;align-items:center;justify-content:center;min
 .workspace{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);align-items:start;gap:clamp(1rem,4vw,2rem);max-width:58rem;margin:clamp(.25rem,4vh,2rem) auto}
 .payment{max-width:31rem;margin:clamp(.25rem,4vh,2rem) auto}.recent{padding:clamp(1.2rem,3vw,1.75rem)}.recent ul{list-style:none;margin:0;padding:0}
 .recent li+li{border-top:1px solid var(--line)}.recent a{display:flex;align-items:center;justify-content:space-between;gap:.55rem;padding:.65rem .25rem;text-decoration:none;color:inherit}
-.recent a:hover strong{text-decoration:underline}.recent small{display:block;color:#645a70}.recent .badge{margin:0}
+.recent a>span:first-child{min-width:0;overflow-wrap:anywhere}.recent .badge{flex:none}.recent a:hover strong{text-decoration:underline}.recent small{display:block;color:#645a70}.recent .badge{margin:0}
 @media(max-width:660px){.workspace{grid-template-columns:1fr}.topbar{flex-wrap:wrap}}
 .active-shop{max-width:15rem;overflow-wrap:anywhere;font-weight:650;color:#20172b}.store-name{font-size:.88rem;letter-spacing:.04em;font-weight:600;color:#645a70;margin-bottom:.7rem;overflow-wrap:anywhere}
 .amount-field{display:flex;align-items:center;border:1px solid #a69ab2;border-radius:.8rem;padding:0 1rem;margin-bottom:1.15rem;gap:.6rem}
