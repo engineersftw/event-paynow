@@ -18,7 +18,11 @@ test.skipIf(!testDatabaseUrl)(
     const owner = await repo.session(session.split('=')[1]!);
     assert.ok(owner);
     const store = (proxy: string) =>
-      app.post('/store', { name: 'Shop', proxy, registered: 'yes' }, session);
+      app.post(
+        '/store',
+        { name: 'Shop', proxy, registered: 'yes', recipient: 'Recipient name' },
+        session
+      );
     await store('91234567');
     for (const amount of ['', '0', '-1', '100000.01', '1.234']) {
       assert.equal(

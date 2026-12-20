@@ -5,7 +5,12 @@ import { PosRepository } from '../src/repository';
 import { testDatabase, testDatabaseUrl } from './database';
 import { httpApp } from './http';
 
-const store = { name: 'North counter', proxy: '91234567', registered: 'yes' };
+const store = {
+  name: 'North counter',
+  proxy: '91234567',
+  registered: 'yes',
+  recipient: 'Recipient name',
+};
 const issuer = 'https://identity.example';
 const dates = 'from=2026-07-06&to=2026-07-06';
 const csvHeader =

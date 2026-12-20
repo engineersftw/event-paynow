@@ -87,6 +87,7 @@ test.skipIf(!testDatabaseUrl)(
       await page.goto(app.origin);
       await page.getByRole('link', { name: 'Continue with Google' }).click();
       await page.getByLabel('Store name').fill('Tanjong Supply');
+      await page.getByLabel('Name shown to payers').fill('Recipient name');
       await page.getByLabel('PayNow UEN or Singapore mobile number').fill('91234567');
       await page.getByRole('checkbox').check();
       await page.getByRole('button', { name: 'Save store' }).click();

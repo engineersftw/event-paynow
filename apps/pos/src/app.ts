@@ -630,26 +630,31 @@ export function createApp(
       const name = formValue(request, 'name').trim();
       const input = formValue(request, 'proxy');
       const proxy = input.length <= 40 ? detectProxyType(input) : null;
+      const recipient = formValue(request, 'recipient').trim();
       const store = {
         display_name: name,
         proxy_type: proxy?.type ?? 'mobile',
         proxy_value: input,
+        recipient_name: recipient,
       } as const;
       const shop = requestShop(response);
+      const recipientInvalid = !recipient || [...recipient].length > 80 || recipient.includes('\0');
       if (
         !name ||
         name.length > 80 ||
         name.includes('\0') ||
         !proxy ||
-        formValue(request, 'registered') !== 'yes'
+        formValue(request, 'registered') !== 'yes' ||
+        recipientInvalid
       ) {
+        const copy = messages[locale];
         return response
           .status(422)
           .send(
             storePage(
               locale,
               store,
-              messages[locale].invalidStore,
+              recipientInvalid && name && proxy ? copy.invalidRecipient : copy.invalidStore,
               create ? undefined : shop,
               create
             )

@@ -15,7 +15,7 @@ Use the **A** button in the header, before or after signing in, to make all text
 
 ## Manage payments at the counter
 
-- Set up the shop's PayNow destination before using checkout, including Cash sales.
+- Set up the shop's PayNow destination and the **Name shown to payers** before using checkout, including Cash sales. The name appears under the QR on the payment page with a note asking the payer to check they are paying the correct recipient. It is saved on each payment when the QR is created, so editing it later does not change QRs already issued. Shops created before this field existed keep selling without it; checkout shows a notice until the name is saved, and the migration `0007` adds the nullable columns without a backfill. It is typed by the shopkeeper and is not checked against the bank's registered name.
 - For PayNow, leave **PayNow** selected and choose **Generate PayNow QR**. Verify the credit in your banking app before selecting **Mark as received**.
 - For physical cash, select **Cash** and choose **Record cash received** after taking the money. The POS saves the sale as received immediately and displays a Cash confirmation.
 - Add an optional description of up to 120 characters to either type of sale. Shopkeepers can see it in Recent payments, payment details and Reports, including their CSV downloads.

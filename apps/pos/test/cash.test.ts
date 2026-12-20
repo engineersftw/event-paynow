@@ -17,7 +17,12 @@ test.skipIf(!testDatabaseUrl)(
     expect(unconfigured.headers.get('location')).toBe('/');
     expect((await app.get('/', session)).headers.get('location')).toBe('/shops/new');
 
-    const store = { name: 'Cash counter', proxy: '91234567', registered: 'yes' };
+    const store = {
+      name: 'Cash counter',
+      proxy: '91234567',
+      registered: 'yes',
+      recipient: 'Recipient name',
+    };
     expect((await app.post('/shops/new', store, session)).status).toBe(303);
     const account = await repo.account('https://identity.example', 'cashier');
     const [shop] = await repo.shops(account);

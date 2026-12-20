@@ -25,6 +25,7 @@ test.skipIf(!testDatabaseUrl)('shopkeeper completes a sale in a mobile browser',
     await page.getByRole('link', { name: '使用 Google 账号登录' }).click();
     await page.getByRole('heading', { name: '设置店铺' }).waitFor();
     await page.getByLabel('店铺名称').fill('Tanjong Supply');
+    await page.getByLabel('向付款人显示的名称').fill('收款名称');
     await page.getByLabel('PayNow 企业注册编号（UEN）或新加坡手机号码').fill('91234567');
     await page.getByRole('checkbox').check();
     await page.getByRole('button', { name: '保存店铺设置' }).click();

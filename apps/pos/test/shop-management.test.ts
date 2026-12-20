@@ -7,8 +7,18 @@ import { testDatabase, testDatabaseUrl } from './database';
 import { httpApp } from './http';
 
 const issuer = 'https://identity.example';
-const north = { name: 'North counter', proxy: '91234567', registered: 'yes' };
-const south = { name: 'South counter', proxy: '98765432', registered: 'yes' };
+const north = {
+  name: 'North counter',
+  proxy: '91234567',
+  registered: 'yes',
+  recipient: 'Recipient name',
+};
+const south = {
+  name: 'South counter',
+  proxy: '98765432',
+  registered: 'yes',
+  recipient: 'Recipient name',
+};
 
 async function setup(t: Parameters<typeof httpApp>[0]) {
   const pool = await testDatabase(t as never);

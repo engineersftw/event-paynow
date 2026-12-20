@@ -57,7 +57,12 @@ test.skipIf(!testDatabaseUrl)(
   }
 );
 
-const details = { name: 'Shared counter', proxy: '91234567', registered: 'yes' };
+const details = {
+  name: 'Shared counter',
+  proxy: '91234567',
+  registered: 'yes',
+  recipient: 'Recipient name',
+};
 const issuer = 'https://identity.example';
 
 test.skipIf(!testDatabaseUrl)(

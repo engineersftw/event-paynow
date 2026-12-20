@@ -46,6 +46,7 @@ test.skipIf(!testDatabaseUrl)(
               name: 'Legacy checkout',
               proxy: '91234567',
               registered: 'yes',
+              recipient: 'Recipient name',
             },
             session
           )
@@ -132,7 +133,12 @@ test.skipIf(!testDatabaseUrl)(
       const repo = new PosRepository(runtime);
       const app = await httpApp(t, repo, undefined, true);
       const session = await app.signIn('rollout-shared');
-      const store = { name: 'Rollout shop', proxy: '91234567', registered: 'yes' };
+      const store = {
+        name: 'Rollout shop',
+        proxy: '91234567',
+        registered: 'yes',
+        recipient: 'Recipient name',
+      };
       assert.equal((await app.post('/shops/new', store, session)).status, 303);
       const shop = (await admin.query('SELECT id FROM stores')).rows[0].id;
       const sale = await app.post(

@@ -69,6 +69,10 @@ test.skipIf(!testDatabaseUrl)(
       (await legacy.query('SELECT reference, amount_cents, status FROM payments')).rows
     ).toEqual([{ reference: 'TESTSHOPAA', amount_cents: 1250, status: 'pending' }]);
     expect((await fresh.query('SELECT reference FROM payments')).rows).toEqual([]);
+    // Shops from before the recipient name existed have none and stay active.
+    expect((await legacy.query('SELECT recipient_name, is_active FROM stores')).rows).toEqual([
+      { recipient_name: null, is_active: true },
+    ]);
     // Existing rows keep unknown profile data and join dates; new rows get a join date.
     expect(
       (
@@ -131,6 +135,8 @@ test.skipIf(!testDatabaseUrl)(
         created_by: null,
         voided_by: null,
         payment_method: 'paynow',
+        // Sales made before the recipient name existed keep none.
+        recipient_name: null,
       }))
     );
     await expect(
