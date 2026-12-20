@@ -166,3 +166,58 @@ test.skipIf(!testDatabaseUrl)('a long recipient name wraps below the QR at 320 p
     await browser.close();
   }
 });
+
+test.skipIf(!testDatabaseUrl)(
+  'the recipient field explains the bank-registered name',
+  async (t) => {
+    const pool = await testDatabase(t);
+    const app = await httpApp(t, new PosRepository(pool), undefined, true);
+    const session = await app.signIn('owner');
+    for (const [cookie, help] of [
+      [
+        '',
+        /Enter the name your bank has on record[\s\S]*hide some letters of an individual’s name with X/,
+      ],
+      [
+        '; pos_locale=zh-Hans-SG',
+        /请填写银行记录中与此 PayNow 号码或 UEN 对应的名称[\s\S]*用 X 隐藏个人姓名中的部分字母/,
+      ],
+    ] as const) {
+      for (const path of ['/shops/new', '/store']) {
+        const response = await app.get(path, `${session}${cookie}`);
+        if (response.status !== 200) continue;
+        const html = await response.text();
+        assert.match(html, /<input id="recipient"[^>]*aria-describedby="recipient-help"/);
+        assert.match(html, new RegExp(`<p id="recipient-help" class="muted">${help.source}`));
+      }
+    }
+  }
+);
+
+test.skipIf(!testDatabaseUrl)(
+  'the recipient help text wraps at 320 px with Extra large text',
+  async (t) => {
+    const pool = await testDatabase(t);
+    const app = await httpApp(t, new PosRepository(pool), undefined, true);
+    const session = await app.signIn('owner');
+    const browser = await chromium.launch();
+    try {
+      const page = await browser.newPage({ viewport: { width: 320, height: 650 } });
+      for (const locale of ['en-SG', 'zh-Hans-SG']) {
+        await page.context().addCookies([
+          { name: 'pos_session', value: session.slice('pos_session='.length), url: app.origin },
+          { name: 'pos_text_size', value: 'larger', url: app.origin },
+          { name: 'pos_locale', value: locale, url: app.origin },
+        ]);
+        await page.goto(`${app.origin}/shops/new`);
+        assert.ok(await page.locator('#recipient-help').isVisible());
+        assert.ok(
+          (await page.evaluate(() => document.documentElement.scrollWidth)) <= 320,
+          `${locale} scrolls sideways`
+        );
+      }
+    } finally {
+      await browser.close();
+    }
+  }
+);
