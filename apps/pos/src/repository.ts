@@ -286,16 +286,16 @@ export class PosRepository {
   }
 
   async session(token: string) {
-    const { rows } = await this.db.query<{ account_id: string }>(
-      'SELECT account_id FROM sessions WHERE token_hash = $1 AND expires_at > now()',
-      [hash(token)]
-    );
-    return rows[0]?.account_id;
+    return (await this.sessionShop(token))?.account_id;
   }
 
   async sessionShop(token: string) {
-    const { rows } = await this.db.query<{ account_id: string; active_shop_id: string | null }>(
-      'SELECT account_id, active_shop_id FROM sessions WHERE token_hash = $1 AND expires_at > now()',
+    const { rows } = await this.db.query<
+      Person & { account_id: string; active_shop_id: string | null }
+    >(
+      `SELECT s.account_id, s.active_shop_id, a.name, a.email
+       FROM sessions s JOIN accounts a ON a.id = s.account_id
+       WHERE s.token_hash = $1 AND s.expires_at > now()`,
       [hash(token)]
     );
     return rows[0];

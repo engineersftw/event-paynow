@@ -112,7 +112,7 @@ test.skipIf(!testDatabaseUrl)(
     const store = { name: 'First counter', proxy: '91234567', registered: 'yes' };
     expect((await app.post('/shops/new', store, session)).status).toBe(303);
     const checkout = await (await app.get('/', session)).text();
-    expect(checkout).toContain('action="/payments"');
+    expect(checkout).toContain('action="/payments/checkout"');
     expect(checkout).toContain('alt="PayNow POS"');
     expect(checkout).not.toContain('Accept PayNow at your counter');
     expect(checkout).not.toContain('property="og:');
