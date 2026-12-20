@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { formatCents } from '@event-paynow/paynow-qr';
+import { posIcon, posLogo, posPreview } from './brand';
 import { type Locale, languageNames, languageShort, messages } from './locale';
 import {
   type ReportQuery,
@@ -28,15 +29,55 @@ const swapIcon =
 
 const escapeHtml = (value: string) =>
   value.replace(/[&<>"']/g, (character) => entities[character]!);
+
+function landingMetadata(locale: Locale, title: string, origin: string) {
+  const { description, previewAlt } = messages[locale].landing;
+  const canonical = new URL('/', origin).href;
+  const image = new URL(posPreview.path, origin).href;
+  const openGraph = {
+    'og:title': title,
+    'og:description': description,
+    'og:type': 'website',
+    'og:site_name': 'PayNow POS',
+    'og:locale': locale === 'zh-Hans-SG' ? 'zh_SG' : 'en_SG',
+    'og:url': canonical,
+    'og:image': image,
+    'og:image:type': posPreview.type,
+    'og:image:width': String(posPreview.width),
+    'og:image:height': String(posPreview.height),
+    'og:image:alt': previewAlt,
+  };
+  const named = {
+    description,
+    'twitter:card': 'summary_large_image',
+    'twitter:title': title,
+    'twitter:description': description,
+    'twitter:image': image,
+    'twitter:image:alt': previewAlt,
+  };
+  return [
+    `<link rel="canonical" href="${escapeHtml(canonical)}">`,
+    ...Object.entries(openGraph).map(
+      ([property, value]) => `<meta property="${property}" content="${escapeHtml(value)}">`
+    ),
+    ...Object.entries(named).map(
+      ([name, value]) => `<meta name="${name}" content="${escapeHtml(value)}">`
+    ),
+  ].join('\n');
+}
+
 export function page(
   locale: Locale,
-  title: string,
+  heading: string | { text: string; publicOrigin: string },
   content: string,
   signedIn = false,
   returnTo = '/',
   shop?: Shop
 ) {
   const copy = messages[locale];
+  const title = `${typeof heading === 'string' ? heading : heading.text} · PayNow POS`;
+  const metadata =
+    typeof heading === 'string' ? '' : landingMetadata(locale, title, heading.publicOrigin);
   const languageButtons = Object.entries(languageNames)
     .map(
       ([value, label]) =>
@@ -46,15 +87,41 @@ export function page(
   return `<!doctype html>
 <html lang="${locale}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${escapeHtml(title)} · PayNow POS</title><link rel="stylesheet" href="${stylesheetPath}">
+<title>${escapeHtml(title)}</title><link rel="stylesheet" href="${stylesheetPath}">
+<link rel="icon" type="${posIcon.type}" sizes="${posIcon.width}x${posIcon.height}" href="${posIcon.path}">
+${metadata}
 </head><body><header><div class="topbar">
-<a class="brand" href="/"><span class="brand-mark" aria-hidden="true"></span>PayNow <strong>POS</strong></a>
+<a class="brand" href="/"><img src="${posLogo.path}" width="${posLogo.width}" height="${posLogo.height}" alt="PayNow POS"></a>
 <details class="language-menu"><summary aria-label="${copy.language}">${globeIcon}<span>${languageShort[locale]}</span></summary>
 <form class="language-switch" method="post" action="/language" aria-label="${copy.language}">
 <input type="hidden" name="returnTo" value="${escapeHtml(returnTo)}">${languageButtons}
 </form></details></div>
 ${signedIn ? `<nav class="account-nav">${shop ? `<span class="active-shop">${escapeHtml(shop.display_name)}</span><a class="switch-shop" href="/shops">${swapIcon}${copy.switchShop}</a><a href="/reports?shop=${escapeHtml(shop.id)}"${returnTo.startsWith('/reports?') ? ' aria-current="page"' : ''}>${copy.reports}</a>` : ''}<a href="/store">${copy.storeSettings}</a><form method="post" action="/auth/sign-out"><button class="quiet">${copy.signOut}</button></form></nav>` : ''}
 </header><main>${content}</main></body></html>`;
+}
+
+export function landingPage(locale: Locale, origin: string, sharedShops: boolean) {
+  const copy = messages[locale];
+  const landing = copy.landing;
+  const steps = landing.steps
+    .map(({ title, body }) => `<li><h3>${escapeHtml(title)}</h3><p>${escapeHtml(body)}</p></li>`)
+    .join('');
+  return page(
+    locale,
+    { text: landing.title, publicOrigin: origin },
+    `<div class="landing">
+<section class="landing-intro" aria-labelledby="landing-title">
+<h1 id="landing-title">${escapeHtml(landing.title)}</h1>
+<p>${escapeHtml(landing.description)}</p>
+<a class="button landing-sign-in" href="/auth/google">${escapeHtml(copy.googleSignIn)}</a>
+</section>
+<section class="landing-steps" aria-labelledby="landing-steps-title">
+<h2 id="landing-steps-title">${escapeHtml(landing.howItWorks)}</h2>
+<ol>${steps}</ol>
+${sharedShops ? `<p class="landing-reports">${escapeHtml(landing.reporting)}</p>` : ''}
+</section>
+</div>`
+  );
 }
 
 function shopField(shop?: Shop) {
@@ -460,8 +527,8 @@ export const stylesheet = `
 *,*::before,*::after{box-sizing:border-box}
 body{margin:0} header{background:#fff;border-bottom:1px solid var(--line)}
 .topbar{max-width:72rem;margin:auto;display:flex;justify-content:space-between;align-items:center;gap:1rem;padding:1rem clamp(1rem,5vw,3rem)}
-.brand{display:flex;align-items:center;gap:.4rem;font-size:1.05rem;white-space:nowrap;text-decoration:none;color:#20172b}
-.brand-mark{width:1.2rem;height:1.2rem;border:4px solid var(--accent);border-radius:.35rem;margin-right:.35rem}
+.brand{display:inline-flex;align-items:center;min-width:0;min-height:2.5rem}
+.brand img{display:block;width:clamp(8.5rem,40vw,10.625rem);max-width:100%;height:auto}
 nav,.language-switch{display:flex;align-items:center;flex-wrap:wrap;gap:clamp(.65rem,3vw,1.5rem);font-size:.9rem}
 .account-nav{max-width:72rem;margin:auto;padding:0 clamp(1rem,5vw,3rem) .85rem}
 .language-menu{position:relative;font-size:.9rem}.language-menu summary{display:flex;align-items:center;gap:.35rem;min-height:2.5rem;padding:0 .7rem;border:1px solid var(--line);border-radius:.65rem;color:var(--accent);font-weight:650;cursor:pointer;list-style:none}
@@ -476,6 +543,16 @@ main{max-width:72rem;margin:auto;padding:clamp(1rem,5vw,3rem)}
 h1,h2,p{margin:0 0 1rem}h1{font-size:clamp(1.7rem,4vw,2.7rem);line-height:1.12;letter-spacing:-.04em}h2{font-size:1.1rem;letter-spacing:-.015em}
 a{color:var(--accent)}a:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid #9f6bbe;outline-offset:3px}
 .card{background:#fff;border:1px solid var(--line);border-radius:1.4rem;padding:clamp(1.25rem,4vw,2.5rem);min-width:0}
+.landing{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);max-width:66rem;margin:clamp(.4rem,4vh,2rem) auto 0;border:1px solid var(--line);border-radius:1.65rem;overflow:hidden;background:#fff}
+.landing-intro{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;background:#36154d;color:#fff;padding:clamp(1.55rem,5vw,3.75rem)}
+.landing-intro h1{font-size:clamp(2.25rem,6vw,4.15rem);line-height:1.06;letter-spacing:-.055em;margin-bottom:1rem;text-wrap:balance}
+.landing-intro p{color:#f1e6f7;max-width:34ch;font-size:clamp(1rem,2vw,1.2rem);margin-bottom:1.65rem}
+.landing-intro .landing-sign-in{min-height:3rem;background:#fff;color:#4d2068;max-width:100%;text-align:center}.landing-intro .landing-sign-in:hover{background:#f3eaf8}
+.landing-steps{padding:clamp(1.5rem,4.5vw,3.25rem)}.landing-steps h2{font-size:1.55rem;line-height:1.2;margin-bottom:1.1rem}
+.landing-steps ol{margin:0;padding-inline-start:1.55rem}.landing-steps li{padding:.75rem 0 .75rem .32rem}.landing-steps li+li{border-top:1px solid var(--line)}
+.landing-steps li::marker{color:var(--accent);font-weight:750}.landing-steps h3{font-size:1rem;line-height:1.35;margin:0 0 .25rem}
+.landing-steps li p,.landing-reports{margin:0;color:#645a70}.landing-reports{margin-top:.8rem;padding-top:1rem;border-top:1px solid var(--line)}
+@media(max-width:720px){.landing{grid-template-columns:1fr}.landing-intro h1{text-wrap:wrap}}
 .single{max-width:34rem;margin:3vh auto} .muted{color:#645a70}.error{color:#962139;font-weight:600}
 label{display:block;font-weight:600;margin-bottom:.5rem}input:not([type=checkbox]){width:100%;padding:.8rem 1rem;border:1px solid #a69ab2;border-radius:.65rem;font:inherit;color:inherit;margin-bottom:1rem}
 button,.button{display:inline-flex;align-items:center;justify-content:center;min-height:2.85rem;border:0;border-radius:.65rem;padding:.65rem 1rem;background:var(--accent);color:white;font:inherit;font-weight:650;text-decoration:none;cursor:pointer}

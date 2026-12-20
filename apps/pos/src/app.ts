@@ -3,6 +3,7 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { bmpToPng, detectProxyType, parseAmount, renderQrPng } from '@event-paynow/paynow-qr';
 import express, { type Request, type Response } from 'express';
+import { posIcon, posLogo, posPreview } from './brand';
 import type { IdentityProvider } from './identity';
 import { isLocale, type Locale, localeFromPreference, messages } from './locale';
 import { parseReportQuery, reportPath } from './report';
@@ -12,6 +13,7 @@ import {
   checkoutPage,
   inviteLandingPage,
   invitePage,
+  landingPage,
   page,
   paymentPage,
   removeMemberPage,
@@ -33,6 +35,7 @@ const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{1
 const referencePattern = /^[A-Z2-7]{10}$/;
 const sessionSeconds = 8 * 60 * 60;
 const languageLifetime = 365 * 24 * 60 * 60 * 1000;
+const immutableAssetCache = 'public, max-age=31536000, immutable';
 const pagePolicy =
   "default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
 const paymentImagePolicy = pagePolicy.replace("img-src 'self'", "img-src 'self' data:");
@@ -166,11 +169,13 @@ export function createApp(
     response.type('css').send(stylesheet);
   });
   app.get(stylesheetPath, (_request, response) => {
-    response
-      .set('Cache-Control', 'public, max-age=31536000, immutable')
-      .type('css')
-      .send(stylesheet);
+    response.set('Cache-Control', immutableAssetCache).type('css').send(stylesheet);
   });
+  for (const asset of [posLogo, posIcon, posPreview]) {
+    app.get(asset.path, (_request, response) => {
+      response.set('Cache-Control', immutableAssetCache).type(asset.type).send(asset.content);
+    });
+  }
 
   app.post('/language', (request, response) => {
     const locale = formValue(request, 'locale');
@@ -279,9 +284,12 @@ export function createApp(
       return;
     }
     const locale = requestLocale(response);
+    if ((request.method === 'GET' || request.method === 'HEAD') && request.path === '/') {
+      return response.send(landingPage(locale, origin, sharedShops));
+    }
     const copy = messages[locale];
     response
-      .status(request.path === '/' ? 200 : 401)
+      .status(401)
       .send(
         page(
           locale,
