@@ -113,6 +113,8 @@ test.skipIf(!testDatabaseUrl)(
         if (name === 'North counter') await page.getByRole('link', { name: '创建店铺' }).click();
       }
       await page.getByRole('button', { name: 'North counter' }).click();
+      // Let the select-and-redirect finish before reloading, or the reload races it.
+      await page.locator('.active-shop', { hasText: 'North counter' }).waitFor();
       await page.reload();
       await page.locator('.active-shop', { hasText: 'North counter' }).waitFor();
       assert.equal(await page.locator('html').getAttribute('lang'), 'zh-Hans-SG');
