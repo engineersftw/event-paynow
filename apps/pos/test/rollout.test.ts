@@ -26,9 +26,9 @@ test.skipIf(!testDatabaseUrl)(
       await assert.rejects(grantRuntimeAccess(admin, admin), /dedicated restricted/);
       await grantRuntimeAccess(admin, runtime);
       await grantRuntimeAccess(admin, runtime);
-      await assert.rejects(runtime.query('DELETE FROM shop_members WHERE false'), {
-        code: '42501',
-      });
+      await runtime.query('DELETE FROM shop_members WHERE false');
+      await runtime.query('DELETE FROM payments WHERE false');
+      await assert.rejects(runtime.query('DELETE FROM stores WHERE false'), { code: '42501' });
       await assert.rejects(
         runtime.query('UPDATE shop_invitations SET expires_at = NOW() WHERE false'),
         {
@@ -109,6 +109,53 @@ test.skipIf(!testDatabaseUrl)(
     } finally {
       await runtime.end();
       await admin.query(`DROP OWNED BY "${role}"; DROP ROLE "${role}";`);
+    }
+  }
+);
+
+test.skipIf(!testDatabaseUrl)(
+  'resets sales and removes shopkeepers under the runtime grants',
+  async (t) => {
+    const admin = await testDatabase(t);
+    const {
+      rows: [scope],
+    } = await admin.query('SELECT current_schema() AS name');
+    const role = `pos_runtime_${randomUUID().replaceAll('-', '')}`;
+    await admin.query(`CREATE ROLE "${role}"`);
+    const runtime = new Pool({
+      connectionString: testDatabaseUrl,
+      options: `-c search_path=${scope.name} -c role=${role}`,
+    });
+    try {
+      await admin.query(`GRANT USAGE ON SCHEMA "${scope.name}" TO "${role}"`);
+      await grantRuntimeAccess(admin, runtime);
+      const repo = new PosRepository(runtime);
+      const app = await httpApp(t, repo, undefined, true);
+      const session = await app.signIn('rollout-shared');
+      const store = { name: 'Rollout shop', proxy: '91234567', registered: 'yes' };
+      assert.equal((await app.post('/shops/new', store, session)).status, 303);
+      const shop = (await admin.query('SELECT id FROM stores')).rows[0].id;
+      const sale = await app.post(
+        '/payments',
+        { shop, submission: randomUUID(), amount: '5.00' },
+        session
+      );
+      assert.equal(sale.status, 303);
+      assert.equal((await admin.query('SELECT 1 FROM payments')).rowCount, 1);
+      const reset = await app.post('/store/reset', { shop, confirm: 'Rollout shop' }, session);
+      assert.equal(reset.status, 303);
+      assert.equal((await admin.query('SELECT 1 FROM payments')).rowCount, 0);
+
+      const other = await repo.account('https://identity.example', 'rollout-other');
+      await admin.query('INSERT INTO shop_members (shop_id, account_id) VALUES ($1, $2)', [
+        shop,
+        other,
+      ]);
+      const removal = await app.post(`/store/members/${other}/remove`, { shop }, session);
+      assert.equal(removal.status, 303);
+      assert.equal((await admin.query('SELECT 1 FROM shop_members')).rowCount, 1);
+    } finally {
+      await runtime.end();
     }
   }
 );
