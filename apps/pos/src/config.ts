@@ -13,7 +13,12 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env) {
   }
   const port = Number(env.PORT ?? 3000);
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Invalid PORT.');
+  const sharedShops = env.POS_SHARED_SHOPS || 'false';
+  if (sharedShops !== 'true' && sharedShops !== 'false') {
+    throw new Error('POS_SHARED_SHOPS must be true or false.');
+  }
   return {
+    sharedShops: sharedShops === 'true',
     databaseUrl: DATABASE_URL,
     clientId: GOOGLE_CLIENT_ID,
     clientSecret: GOOGLE_CLIENT_SECRET,

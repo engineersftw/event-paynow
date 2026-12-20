@@ -33,10 +33,36 @@ test.skipIf(!testDatabaseUrl)(
       pool.query("UPDATE payments SET status = 'received', received_at = now(), received_by = $1", [
         outsider,
       ]),
-      { code: '23514' }
+      { code: '23503', constraint: 'payments_shop_receiver_fkey' }
     );
     await assert.rejects(pool.query('INSERT INTO payments SELECT * FROM payments'), {
       code: '23505',
     });
+  }
+);
+
+test.skipIf(!testDatabaseUrl)(
+  'creates independent shops and scopes shop lookup to members',
+  async (t) => {
+    const pool = await testDatabase(t);
+    const repo = new PosRepository(pool);
+    const founder = await repo.account('issuer', 'founder');
+    const other = await repo.account('issuer', 'outsider');
+    const details = {
+      display_name: 'First counter',
+      proxy_type: 'mobile',
+      proxy_value: '+6591234567',
+    } as const;
+    const first = await repo.createShop(founder, details);
+    const second = await repo.createShop(founder, { ...details, display_name: 'Second counter' });
+    assert.notEqual(first.id, second.id);
+    assert.deepEqual(await repo.shops(founder), [first, second]);
+    assert.equal(await repo.shop(other, first.id), undefined);
+    assert.deepEqual(await repo.shops(other), []);
+    await assert.rejects(repo.createShop(randomUUID(), { ...details, display_name: 'Orphan' }));
+    assert.equal(
+      (await pool.query("SELECT id FROM stores WHERE display_name = 'Orphan'")).rowCount,
+      0
+    );
   }
 );

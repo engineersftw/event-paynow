@@ -16,6 +16,7 @@ describe('POS configuration', () => {
       clientSecret: env.GOOGLE_CLIENT_SECRET,
       origin: env.POS_ORIGIN,
       port: 3000,
+      sharedShops: false,
     });
     expect(readConfig({ ...env, POS_ORIGIN: 'http://127.0.0.1:8080', PORT: '8080' })).toMatchObject(
       {
@@ -23,6 +24,11 @@ describe('POS configuration', () => {
         port: 8080,
       }
     );
+  });
+
+  it('requires an explicit opt-in for shared shops', () => {
+    expect(readConfig({ ...env, POS_SHARED_SHOPS: 'true' }).sharedShops).toBe(true);
+    expect(() => readConfig({ ...env, POS_SHARED_SHOPS: 'yes' })).toThrow('POS_SHARED_SHOPS');
   });
 
   it.each(Object.keys(env))('requires %s', (key) => {

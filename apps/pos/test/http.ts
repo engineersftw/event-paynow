@@ -27,7 +27,12 @@ export function responseCookie(response: Response, name: string) {
     ?.split(';')[0];
 }
 
-export async function httpApp(t: TestContext, repository: PosRepository, mockPath?: string) {
+export async function httpApp(
+  t: TestContext,
+  repository: PosRepository,
+  mockPath?: string,
+  sharedShops = false
+) {
   const server = createServer();
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
@@ -42,7 +47,7 @@ export async function httpApp(t: TestContext, repository: PosRepository, mockPat
         },
       }
     : fakeIdentity;
-  const app = createApp(origin, repository, identity);
+  const app = createApp(origin, repository, identity, sharedShops);
   server.on('request', (request, response) => {
     const url = new URL(request.url ?? '/', origin);
     if (mockPath && url.pathname === mockPath) {

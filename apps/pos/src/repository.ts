@@ -5,12 +5,18 @@ import {
   type ProxyType,
   truncateAnsi,
 } from '@event-paynow/paynow-qr';
-import type { Pool } from 'pg';
+import type { Pool, PoolClient } from 'pg';
 
 export type Store = { display_name: string; proxy_type: ProxyType; proxy_value: string };
+export type Shop = Store & { id: string };
+type Scope = string | { shopId: string; account: string };
+const scopeColumn = (scope: Scope) => (typeof scope === 'string' ? 'owner_id' : 'shop_id');
+const scopeId = (scope: Scope) => (typeof scope === 'string' ? scope : scope.shopId);
+const actor = (scope: Scope) => (typeof scope === 'string' ? scope : scope.account);
 export type Payment = {
   reference: string;
-  owner_id: string;
+  owner_id: string | null;
+  shop_id: string;
   submission_id: string;
   amount_cents: number;
   original_amount_cents: number | null;
@@ -42,10 +48,112 @@ function paymentPayload(store: Store, reference: string, amountCents: number) {
 }
 
 export class PosRepository {
-  constructor(private readonly pool: Pool) {}
+  constructor(
+    private readonly pool: Pool,
+    private readonly db: Pool | PoolClient = pool
+  ) {}
+
+  async transaction<T>(work: (repository: PosRepository) => Promise<T>): Promise<T> {
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const result = await work(new PosRepository(this.pool, client));
+      await client.query('COMMIT');
+      return result;
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  async createShop(account: string, store: Store) {
+    const { rows } = await this.db.query<Shop>(
+      `WITH shop AS (
+         INSERT INTO stores (display_name, proxy_type, proxy_value)
+         VALUES ($2, $3, $4) RETURNING id, display_name, proxy_type, proxy_value
+       ), membership AS (
+         INSERT INTO shop_members (shop_id, account_id) SELECT id, $1 FROM shop
+       ) SELECT * FROM shop`,
+      [account, store.display_name, store.proxy_type, store.proxy_value]
+    );
+    return rows[0]!;
+  }
+
+  async shops(account: string) {
+    const { rows } = await this.db.query<Shop>(
+      `SELECT s.id, s.display_name, s.proxy_type, s.proxy_value
+       FROM shop_members m JOIN stores s ON s.id = m.shop_id
+       WHERE m.account_id = $1 ORDER BY s.display_name, s.id`,
+      [account]
+    );
+    return rows;
+  }
+
+  async shop(account: string, id: string) {
+    const { rows } = await this.db.query<Shop>(
+      `SELECT s.id, s.display_name, s.proxy_type, s.proxy_value
+       FROM shop_members m JOIN stores s ON s.id = m.shop_id
+       WHERE m.account_id = $1 AND m.shop_id = $2`,
+      [account, id]
+    );
+    return rows[0];
+  }
+
+  async createInvitation(account: string, shop: string, token: string) {
+    const { rowCount } = await this.db.query(
+      `INSERT INTO shop_invitations (token_hash, shop_id, invited_by, expires_at)
+       SELECT $3, shop_id, account_id, clock_timestamp() + interval '24 hours'
+       FROM shop_members WHERE shop_id = $2 AND account_id = $1`,
+      [account, shop, hash(token)]
+    );
+    return rowCount === 1;
+  }
+
+  async invitation(account: string, token: string) {
+    const { rows } = await this.db.query<{
+      id: string;
+      display_name: string;
+      member: boolean;
+    }>(
+      `SELECT s.id, s.display_name, EXISTS (
+         SELECT 1 FROM shop_members m WHERE m.shop_id = s.id AND m.account_id = $1
+       ) AS member
+       FROM shop_invitations i JOIN stores s ON s.id = i.shop_id
+       WHERE i.token_hash = $2 AND i.redeemed_by IS NULL AND i.expires_at > clock_timestamp()`,
+      [account, hash(token)]
+    );
+    return rows[0];
+  }
+
+  async redeemInvitation(account: string, token: string) {
+    return this.transaction(async (repo) => {
+      const digest = hash(token);
+      // Serialize attempts to use the same link. Read its state after acquiring the lock.
+      await repo.db.query('SELECT 1 FROM shop_invitations WHERE token_hash = $1 FOR UPDATE', [
+        digest,
+      ]);
+      const invitation = await repo.invitation(account, token);
+      if (!invitation) return undefined;
+      if (invitation.member) return invitation.id;
+      const { rowCount } = await repo.db.query(
+        `INSERT INTO shop_members (shop_id, account_id) VALUES ($1, $2)
+         ON CONFLICT (shop_id, account_id) DO NOTHING`,
+        [invitation.id, account]
+      );
+      if (rowCount === 1) {
+        await repo.db.query('UPDATE shop_invitations SET redeemed_by = $2 WHERE token_hash = $1', [
+          digest,
+          account,
+        ]);
+      }
+      return invitation.id;
+    });
+  }
 
   async account(issuer: string, subject: string) {
-    const { rows } = await this.pool.query<{ id: string }>(
+    const { rows } = await this.db.query<{ id: string }>(
       `INSERT INTO accounts (id, issuer, subject) VALUES ($1, $2, $3)
        ON CONFLICT (issuer, subject) DO UPDATE SET subject = EXCLUDED.subject RETURNING id`,
       [randomUUID(), issuer, subject]
@@ -54,8 +162,8 @@ export class PosRepository {
   }
 
   async saveAttempt(token: string, attempt: LoginAttempt) {
-    await this.pool.query('DELETE FROM login_attempts WHERE expires_at <= now()');
-    await this.pool.query(
+    await this.db.query('DELETE FROM login_attempts WHERE expires_at <= now()');
+    await this.db.query(
       `INSERT INTO login_attempts (token_hash, state, nonce, verifier, expires_at)
        VALUES ($1, $2, $3, $4, now() + interval '10 minutes')`,
       [hash(token), attempt.state, attempt.nonce, attempt.verifier]
@@ -63,7 +171,7 @@ export class PosRepository {
   }
 
   async takeAttempt(token: string, state: string) {
-    const { rows } = await this.pool.query<LoginAttempt>(
+    const { rows } = await this.db.query<LoginAttempt>(
       `DELETE FROM login_attempts WHERE token_hash = $1 AND state = $2 AND expires_at > now()
        RETURNING state, nonce, verifier`,
       [hash(token), state]
@@ -72,8 +180,8 @@ export class PosRepository {
   }
 
   async saveSession(token: string, owner: string, expiresAt: Date) {
-    await this.pool.query('DELETE FROM sessions WHERE expires_at <= now()');
-    await this.pool.query('INSERT INTO sessions VALUES ($1, $2, $3)', [
+    await this.db.query('DELETE FROM sessions WHERE expires_at <= now()');
+    await this.db.query('INSERT INTO sessions VALUES ($1, $2, $3)', [
       hash(token),
       owner,
       expiresAt,
@@ -81,19 +189,70 @@ export class PosRepository {
   }
 
   async session(token: string) {
-    const { rows } = await this.pool.query<{ account_id: string }>(
+    const { rows } = await this.db.query<{ account_id: string }>(
       'SELECT account_id FROM sessions WHERE token_hash = $1 AND expires_at > now()',
       [hash(token)]
     );
     return rows[0]?.account_id;
   }
 
+  async sessionShop(token: string) {
+    const { rows } = await this.db.query<{ account_id: string; active_shop_id: string | null }>(
+      'SELECT account_id, active_shop_id FROM sessions WHERE token_hash = $1 AND expires_at > now()',
+      [hash(token)]
+    );
+    return rows[0];
+  }
+
+  async selectShop(token: string, id: string, onlyIfUnset = false) {
+    const { rowCount } = await this.db.query(
+      `UPDATE sessions s SET active_shop_id = $2
+       WHERE s.token_hash = $1 AND s.expires_at > now()
+         AND (NOT $3 OR s.active_shop_id IS NULL)
+         AND EXISTS (SELECT 1 FROM shop_members m WHERE m.account_id = s.account_id AND m.shop_id = $2)`,
+      [hash(token), id, onlyIfUnset]
+    );
+    return rowCount === 1;
+  }
+
+  async lockActiveShop(token: string, id: string) {
+    const { rowCount } = await this.db.query(
+      `SELECT 1 FROM sessions s
+       WHERE s.token_hash = $1 AND s.expires_at > now() AND s.active_shop_id = $2
+         AND EXISTS (SELECT 1 FROM shop_members m WHERE m.account_id = s.account_id AND m.shop_id = $2)
+       FOR UPDATE OF s`,
+      [hash(token), id]
+    );
+    return rowCount === 1;
+  }
+
+  async saveShop(account: string, id: string, store: Store) {
+    const { rowCount } = await this.db.query(
+      `UPDATE stores s SET display_name = $3, proxy_type = $4, proxy_value = $5
+       WHERE s.id = $2 AND EXISTS (
+         SELECT 1 FROM shop_members m WHERE m.shop_id = s.id AND m.account_id = $1
+       )`,
+      [account, id, store.display_name, store.proxy_type, store.proxy_value]
+    );
+    return rowCount === 1;
+  }
+
+  async paymentShop(account: string, reference: string) {
+    const { rows } = await this.db.query<{ id: string; display_name: string }>(
+      `SELECT s.id, s.display_name FROM payments p
+       JOIN shop_members m ON m.shop_id = p.shop_id JOIN stores s ON s.id = p.shop_id
+       WHERE m.account_id = $1 AND p.reference = $2`,
+      [account, reference]
+    );
+    return rows[0];
+  }
+
   async removeSession(token: string) {
-    await this.pool.query('DELETE FROM sessions WHERE token_hash = $1', [hash(token)]);
+    await this.db.query('DELETE FROM sessions WHERE token_hash = $1', [hash(token)]);
   }
 
   async store(owner: string) {
-    const { rows } = await this.pool.query<Store>(
+    const { rows } = await this.db.query<Store>(
       'SELECT display_name, proxy_type, proxy_value FROM stores WHERE owner_id = $1',
       [owner]
     );
@@ -101,7 +260,7 @@ export class PosRepository {
   }
 
   async saveStore(owner: string, store: Store) {
-    await this.pool.query(
+    await this.db.query(
       `INSERT INTO stores (owner_id, display_name, proxy_type, proxy_value)
        VALUES ($1, $2, $3, $4) ON CONFLICT (owner_id) DO UPDATE SET
        display_name = EXCLUDED.display_name, proxy_type = EXCLUDED.proxy_type,
@@ -110,42 +269,40 @@ export class PosRepository {
     );
   }
 
-  async payment(owner: string, reference: string) {
-    const { rows } = await this.pool.query<Payment>(
-      'SELECT * FROM payments WHERE owner_id = $1 AND reference = $2',
-      [owner, reference]
+  async payment(scope: Scope, reference: string) {
+    const { rows } = await this.db.query<Payment>(
+      `SELECT * FROM payments WHERE ${scopeColumn(scope)} = $1 AND reference = $2`,
+      [scopeId(scope), reference]
     );
     return rows[0];
   }
 
-  async recent(owner: string) {
-    const { rows } = await this.pool.query<Payment>(
-      `SELECT * FROM payments WHERE owner_id = $1 AND status IN ('pending', 'received')
+  async recent(scope: Scope) {
+    const { rows } = await this.db.query<Payment>(
+      `SELECT * FROM payments WHERE ${scopeColumn(scope)} = $1 AND status IN ('pending', 'received')
        ORDER BY created_at DESC, reference DESC LIMIT 20`,
-      [owner]
+      [scopeId(scope)]
     );
     return rows;
   }
 
-  async issue(
-    owner: string,
-    submission: string,
-    amount: number,
-    description: string | null = null
-  ) {
-    const store = await this.store(owner);
+  async issue(scope: Scope, submission: string, amount: number, description: string | null = null) {
+    const store =
+      typeof scope === 'string'
+        ? await this.store(scope)
+        : await this.shop(scope.account, scope.shopId);
     if (!store) return undefined;
     for (let attempt = 0; attempt < 5; attempt++) {
       const ref = generateRef();
       const payload = paymentPayload(store, ref, amount);
-      const { rows } = await this.pool.query<Payment>(
+      const { rows } = await this.db.query<Payment>(
         `INSERT INTO payments
-          (reference, owner_id, submission_id, amount_cents, merchant_name, proxy_type, proxy_value, payload, description)
+          (reference, ${scopeColumn(scope)}, submission_id, amount_cents, merchant_name, proxy_type, proxy_value, payload, description)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
          ON CONFLICT DO NOTHING RETURNING *`,
         [
           ref,
-          owner,
+          scopeId(scope),
           submission,
           amount,
           store.display_name,
@@ -156,45 +313,45 @@ export class PosRepository {
         ]
       );
       if (rows[0]) return rows[0];
-      const original = await this.pool.query<Payment>(
-        'SELECT * FROM payments WHERE owner_id = $1 AND submission_id = $2',
-        [owner, submission]
+      const original = await this.db.query<Payment>(
+        `SELECT * FROM payments WHERE ${scopeColumn(scope)} = $1 AND submission_id = $2`,
+        [scopeId(scope), submission]
       );
       if (original.rows[0]) return original.rows[0];
     }
     throw new Error('Unable to reserve a payment reference.');
   }
 
-  async editAmount(payment: Payment, amount: number) {
+  async editAmount(scope: Scope, payment: Payment, amount: number) {
     const payload = paymentPayload(
       { ...payment, display_name: payment.merchant_name },
       payment.reference,
       amount
     );
-    const { rows } = await this.pool.query<Payment>(
+    const { rows } = await this.db.query<Payment>(
       `UPDATE payments SET original_amount_cents = COALESCE(original_amount_cents, amount_cents),
          amount_cents = $4, payload = $5, revision = revision + 1
-       WHERE owner_id = $1 AND reference = $2 AND revision = $3 AND status = 'pending' RETURNING *`,
-      [payment.owner_id, payment.reference, payment.revision, amount, payload]
+       WHERE ${scopeColumn(scope)} = $1 AND reference = $2 AND revision = $3 AND status = 'pending' RETURNING *`,
+      [scopeId(scope), payment.reference, payment.revision, amount, payload]
     );
     return rows[0];
   }
 
-  async receive(owner: string, reference: string, revision: number) {
-    const { rows } = await this.pool.query<Payment>(
-      `UPDATE payments SET status = 'received', received_by = $1, received_at = now(),
+  async receive(scope: Scope, reference: string, revision: number) {
+    const { rows } = await this.db.query<Payment>(
+      `UPDATE payments SET status = 'received', received_by = $4, received_at = now(),
          revision = revision + 1
-       WHERE owner_id = $1 AND reference = $2 AND revision = $3 AND status = 'pending' RETURNING *`,
-      [owner, reference, revision]
+       WHERE ${scopeColumn(scope)} = $1 AND reference = $2 AND revision = $3 AND status = 'pending' RETURNING *`,
+      [scopeId(scope), reference, revision, actor(scope)]
     );
     return rows[0];
   }
 
-  async voidPayment(owner: string, reference: string, revision: number) {
-    const { rows } = await this.pool.query<Payment>(
+  async voidPayment(scope: Scope, reference: string, revision: number) {
+    const { rows } = await this.db.query<Payment>(
       `UPDATE payments SET status = 'voided', voided_at = now(), revision = revision + 1
-       WHERE owner_id = $1 AND reference = $2 AND revision = $3 AND status = 'pending' RETURNING *`,
-      [owner, reference, revision]
+       WHERE ${scopeColumn(scope)} = $1 AND reference = $2 AND revision = $3 AND status = 'pending' RETURNING *`,
+      [scopeId(scope), reference, revision]
     );
     return rows[0];
   }

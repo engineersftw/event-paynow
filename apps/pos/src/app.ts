@@ -3,12 +3,26 @@ import { bmpToPng, detectProxyType, parseAmount, renderQrPng } from '@event-payn
 import express, { type Request, type Response } from 'express';
 import type { IdentityProvider } from './identity';
 import { isLocale, type Locale, localeFromPreference, messages } from './locale';
-import type { Payment, PosRepository } from './repository';
-import { checkoutPage, page, paymentPage, storePage, stylesheet, voidPaymentPage } from './view';
+import type { Payment, PosRepository, Shop } from './repository';
+import {
+  checkoutPage,
+  inviteCreatePage,
+  inviteLandingPage,
+  invitePage,
+  page,
+  paymentPage,
+  shopsPage,
+  storePage,
+  stylesheet,
+  voidPaymentPage,
+} from './view';
 
 const sessionCookie = 'pos_session';
 const attemptCookie = 'pos_login';
 const languageCookie = 'pos_locale';
+const inviteCookie = 'pos_invite';
+const tokenPattern = /^[A-Za-z0-9_-]{43}$/;
+const inviteLifetime = 24 * 60 * 60 * 1000;
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const referencePattern = /^[A-Z2-7]{10}$/;
 const sessionSeconds = 8 * 60 * 60;
@@ -29,7 +43,7 @@ function cookieValue(request: Request, name: string) {
 
 function cookie(request: Request, name: string) {
   const token = cookieValue(request, name);
-  return token && /^[\w-]{43}$/.test(token) ? token : undefined;
+  return token && tokenPattern.test(token) ? token : undefined;
 }
 
 function formValue(request: Request, field: string): string {
@@ -38,9 +52,16 @@ function formValue(request: Request, field: string): string {
 }
 
 function languageReturnPath(path: string) {
-  if (path === '/store' || /^\/payments\/[A-Z2-7]{10}(?:\/void)?$/.test(path)) return path;
+  if (
+    ['/store', '/shops', '/shops/new', '/invite', '/shop/invite'].includes(path) ||
+    /^\/payments\/[A-Z2-7]{10}(?:\/void)?$/.test(path)
+  )
+    return path;
   return '/';
 }
+
+const requestShop = (response: Response): Shop | undefined => response.locals.shop;
+class ShopChanged extends Error {}
 
 function requestLocale(response: Response): Locale {
   return response.locals.locale;
@@ -56,7 +77,9 @@ function requestError(response: Response, status: number, message: string) {
         locale,
         copy.tryAgain,
         `<section class="card single"><h1>${copy.tryAgain}</h1><p>${message}</p><a href="/">${copy.returnToCheckout}</a></section>`,
-        !!response.locals.owner
+        !!response.locals.owner,
+        '/',
+        requestShop(response)
       )
     );
 }
@@ -81,10 +104,21 @@ async function sendPaymentPage(
       console.error('POS QR rendering failed');
     }
   }
-  return response.send(paymentPage(requestLocale(response), payment, { ...options, qrImage }));
+  return response.send(
+    paymentPage(requestLocale(response), payment, {
+      ...options,
+      qrImage,
+      shop: requestShop(response),
+    })
+  );
 }
 
-export function createApp(origin: string, repository: PosRepository, identity: IdentityProvider) {
+export function createApp(
+  origin: string,
+  repository: PosRepository,
+  identity: IdentityProvider,
+  sharedShops = false
+) {
   const app = express();
   const cookieOptions = {
     httpOnly: true,
@@ -127,6 +161,27 @@ export function createApp(origin: string, repository: PosRepository, identity: I
     return response.redirect(303, languageReturnPath(formValue(request, 'returnTo')));
   });
 
+  if (sharedShops) {
+    app.get('/invite/open', (_request, response) => {
+      const nonce = randomToken();
+      response.set(
+        'Content-Security-Policy',
+        `${pagePolicy}; script-src 'nonce-${nonce}'; connect-src 'self'`
+      );
+      response.set('Referrer-Policy', 'no-referrer');
+      response.send(inviteLandingPage(requestLocale(response), nonce));
+    });
+    app.post('/invite/open', (request, response) => {
+      const token = formValue(request, 'token');
+      if (tokenPattern.test(token)) {
+        response.cookie(inviteCookie, token, { ...cookieOptions, maxAge: inviteLifetime });
+      } else {
+        response.clearCookie(inviteCookie, cookieOptions);
+      }
+      response.redirect(303, '/invite');
+    });
+  }
+
   app.get('/auth/google', async (_request, response) => {
     const token = randomToken();
     const attempt = { state: randomToken(), nonce: randomToken(), verifier: randomToken() };
@@ -168,22 +223,37 @@ export function createApp(origin: string, repository: PosRepository, identity: I
     const session = randomToken();
     await repository.saveSession(session, owner, new Date(Date.now() + sessionSeconds * 1000));
     response.cookie(sessionCookie, session, { ...cookieOptions, maxAge: sessionSeconds * 1000 });
-    return response.redirect(303, '/');
+    return response.redirect(303, sharedShops && cookie(request, inviteCookie) ? '/invite' : '/');
   });
 
   app.post('/auth/sign-out', async (request, response) => {
     const session = cookie(request, sessionCookie);
     if (session) await repository.removeSession(session);
     response.clearCookie(sessionCookie, cookieOptions);
+    response.clearCookie(inviteCookie, cookieOptions);
     response.redirect(303, '/');
   });
 
   app.use(async (request, response, next) => {
     const session = cookie(request, sessionCookie);
-    const owner = session ? await repository.session(session) : undefined;
+    const context = sharedShops && session ? await repository.sessionShop(session) : undefined;
+    const owner = sharedShops
+      ? context?.account_id
+      : session && (await repository.session(session));
     if (owner) {
       response.locals.owner = owner;
+      response.locals.sessionToken = session;
+      if (context?.active_shop_id) {
+        response.locals.shop = await repository.shop(owner, context.active_shop_id);
+      }
       next();
+      return;
+    }
+    if (sharedShops && request.method === 'GET' && request.path === '/invite') {
+      const hasInvite = !!cookie(request, inviteCookie);
+      response
+        .status(hasInvite ? 200 : 404)
+        .send(invitePage(requestLocale(response), { signedIn: false, signedOutLink: hasInvite }));
       return;
     }
     const locale = requestLocale(response);
@@ -199,41 +269,194 @@ export function createApp(origin: string, repository: PosRepository, identity: I
       );
   });
 
+  const shopError = (response: Response) =>
+    requestError(response, 409, messages[requestLocale(response)].shopChanged);
+
+  function paymentScope(response: Response) {
+    const account: string = response.locals.owner;
+    const shop = requestShop(response);
+    return shop ? { account, shopId: shop.id } : account;
+  }
+
+  function matchesShop(request: Request, response: Response) {
+    const shop = requestShop(response);
+    return !sharedShops || (shop !== undefined && formValue(request, 'shop') === shop.id);
+  }
+
+  async function writeInShop<T>(response: Response, write: (repo: PosRepository) => Promise<T>) {
+    const shop = requestShop(response);
+    if (!sharedShops) return write(repository);
+    if (!shop) throw new ShopChanged();
+    return repository.transaction(async (repo) => {
+      if (!(await repo.lockActiveShop(response.locals.sessionToken, shop.id))) {
+        throw new ShopChanged();
+      }
+      return write(repo);
+    });
+  }
+
+  if (sharedShops) {
+    app.get('/shop/invite', (_request, response) => {
+      const shop = requestShop(response);
+      if (!shop) return response.redirect(303, '/');
+      return response.send(inviteCreatePage(requestLocale(response), shop));
+    });
+    app.post('/shop/invite', async (request, response) => {
+      if (!matchesShop(request, response)) return shopError(response);
+      const shop = requestShop(response)!;
+      const token = randomToken();
+      const created = await writeInShop(response, (repo) =>
+        repo.createInvitation(response.locals.owner, shop.id, token)
+      );
+      if (!created) return shopError(response);
+      return response
+        .status(201)
+        .send(inviteCreatePage(requestLocale(response), shop, `${origin}/invite/open#${token}`));
+    });
+    app.get('/invite', async (request, response) => {
+      const token = cookie(request, inviteCookie);
+      const shop = token ? await repository.invitation(response.locals.owner, token) : undefined;
+      return response
+        .status(shop ? 200 : 404)
+        .send(invitePage(requestLocale(response), { signedIn: true, shop }));
+    });
+    app.post('/invite/accept', async (request, response) => {
+      const token = cookie(request, inviteCookie);
+      const shop = token
+        ? await repository.redeemInvitation(response.locals.owner, token)
+        : undefined;
+      response.clearCookie(inviteCookie, cookieOptions);
+      if (!shop)
+        return response.status(404).send(invitePage(requestLocale(response), { signedIn: true }));
+      await repository.selectShop(response.locals.sessionToken, shop);
+      return response.redirect(303, '/');
+    });
+
+    app.get('/shops', async (_request, response) =>
+      response.send(
+        shopsPage(
+          requestLocale(response),
+          await repository.shops(response.locals.owner),
+          '/',
+          requestShop(response)
+        )
+      )
+    );
+    app.post('/shops/select', async (request, response) => {
+      const shop = formValue(request, 'shop');
+      if (
+        !uuidPattern.test(shop) ||
+        !(await repository.selectShop(response.locals.sessionToken, shop))
+      ) {
+        return requestError(response, 404, messages[requestLocale(response)].shopUnavailable);
+      }
+      const returnTo = languageReturnPath(formValue(request, 'returnTo'));
+      return response.redirect(303, returnTo.startsWith('/payments/') ? returnTo : '/');
+    });
+    app.get('/shops/new', (_request, response) =>
+      response.send(storePage(requestLocale(response), undefined, undefined, undefined, true))
+    );
+  }
+
   app.get('/', async (_request, response) => {
-    const store = await repository.store(response.locals.owner);
+    const account: string = response.locals.owner;
+    let shop = requestShop(response);
+    if (sharedShops && !shop) {
+      const shops = await repository.shops(account);
+      if (shops.length === 0) return response.redirect(303, '/shops/new');
+      if (shops.length > 1) return response.send(shopsPage(requestLocale(response), shops));
+      const token: string = response.locals.sessionToken;
+      if (await repository.selectShop(token, shops[0]!.id, true)) {
+        shop = shops[0];
+      } else {
+        const current = await repository.sessionShop(token);
+        shop = current?.active_shop_id
+          ? await repository.shop(account, current.active_shop_id)
+          : undefined;
+      }
+      response.locals.shop = shop;
+      if (!shop) return response.redirect(303, '/shops');
+    }
+    const store = sharedShops ? shop : await repository.store(account);
     if (!store) return response.redirect(303, '/store');
     return response.send(
       checkoutPage(
-        response.locals.locale,
+        requestLocale(response),
         store,
         randomUUID(),
-        await repository.recent(response.locals.owner)
+        await repository.recent(paymentScope(response)),
+        { shop }
       )
     );
   });
 
   app.get('/store', async (_request, response) => {
-    response.send(storePage(response.locals.locale, await repository.store(response.locals.owner)));
+    const shop = requestShop(response);
+    if (sharedShops && !shop) return response.redirect(303, '/');
+    const store = shop ?? (await repository.store(response.locals.owner));
+    return response.send(storePage(requestLocale(response), store, undefined, shop));
   });
 
-  app.post('/store', async (request, response) => {
-    const locale = requestLocale(response);
-    const name = formValue(request, 'name').trim();
-    const input = formValue(request, 'proxy');
-    const proxy = input.length <= 40 ? detectProxyType(input) : null;
-    const store = { display_name: name, proxy_type: proxy?.type ?? 'mobile', proxy_value: input };
-    if (!name || name.length > 80 || !proxy || formValue(request, 'registered') !== 'yes') {
-      return response.status(422).send(storePage(locale, store, messages[locale].invalidStore));
-    }
-    await repository.saveStore(response.locals.owner, { ...store, proxy_value: proxy.normalized });
-    return response.redirect(303, '/');
-  });
+  function saveStore(create = false) {
+    return async (request: Request, response: Response) => {
+      if (!create && !matchesShop(request, response)) return shopError(response);
+      const locale = requestLocale(response);
+      const name = formValue(request, 'name').trim();
+      const input = formValue(request, 'proxy');
+      const proxy = input.length <= 40 ? detectProxyType(input) : null;
+      const store = {
+        display_name: name,
+        proxy_type: proxy?.type ?? 'mobile',
+        proxy_value: input,
+      } as const;
+      const shop = requestShop(response);
+      if (
+        !name ||
+        name.length > 80 ||
+        name.includes('\0') ||
+        !proxy ||
+        formValue(request, 'registered') !== 'yes'
+      ) {
+        return response
+          .status(422)
+          .send(
+            storePage(
+              locale,
+              store,
+              messages[locale].invalidStore,
+              create ? undefined : shop,
+              create
+            )
+          );
+      }
+      const saved = { ...store, proxy_value: proxy.normalized };
+      const account: string = response.locals.owner;
+      if (create) {
+        await repository.transaction(async (repo) => {
+          const created = await repo.createShop(account, saved);
+          if (!(await repo.selectShop(response.locals.sessionToken, created.id)))
+            throw new ShopChanged();
+        });
+      } else if (shop) {
+        await writeInShop(response, async (repo) => {
+          if (!(await repo.saveShop(account, shop.id, saved))) throw new ShopChanged();
+        });
+      } else {
+        await repository.saveStore(account, saved);
+      }
+      return response.redirect(303, '/');
+    };
+  }
+
+  app.post('/store', saveStore());
+  if (sharedShops) app.post('/shops/new', saveStore(true));
 
   app.post('/payments', async (request, response) => {
     const locale = requestLocale(response);
     const copy = messages[locale];
-    const owner = response.locals.owner;
-    const store = await repository.store(owner);
+    if (!matchesShop(request, response)) return shopError(response);
+    const shop = requestShop(response);
+    const store = shop ?? (await repository.store(response.locals.owner));
     if (!store) return response.redirect(303, '/store');
     const input = formValue(request, 'amount');
     const amount = parseAmount(input);
@@ -245,6 +468,7 @@ export function createApp(origin: string, repository: PosRepository, identity: I
         amount: input,
         description: descriptionInput,
         error,
+        shop,
       });
       return response.status(status).send(html);
     };
@@ -260,8 +484,11 @@ export function createApp(origin: string, repository: PosRepository, identity: I
     }
     let payment: Awaited<ReturnType<PosRepository['issue']>>;
     try {
-      payment = await repository.issue(owner, submission, amount, description);
-    } catch {
+      payment = await writeInShop(response, (repo) =>
+        repo.issue(paymentScope(response), submission, amount, description)
+      );
+    } catch (error) {
+      if (error instanceof ShopChanged) return shopError(response);
       return redisplay(503, copy.saleSaveFailed);
     }
     if (!payment) return response.redirect(303, '/store');
@@ -277,7 +504,8 @@ export function createApp(origin: string, repository: PosRepository, identity: I
   async function paymentFor(request: Request, response: Response) {
     const reference = request.params.reference;
     if (typeof reference !== 'string' || !referencePattern.test(reference)) return undefined;
-    return repository.payment(response.locals.owner, reference);
+    if (sharedShops && !requestShop(response)) return undefined;
+    return repository.payment(paymentScope(response), reference);
   }
 
   const notFound = (response: Response) => {
@@ -321,7 +549,23 @@ export function createApp(origin: string, repository: PosRepository, identity: I
 
   app.get('/payments/:reference', async (request, response) => {
     const payment = await paymentFor(request, response);
-    if (!payment) return notFound(response);
+    if (!payment) {
+      const reference = request.params.reference;
+      if (sharedShops && typeof reference === 'string' && referencePattern.test(reference)) {
+        const shop = await repository.paymentShop(response.locals.owner, reference);
+        if (shop) {
+          return response.send(
+            shopsPage(
+              requestLocale(response),
+              [shop],
+              `/payments/${reference}`,
+              requestShop(response)
+            )
+          );
+        }
+      }
+      return notFound(response);
+    }
     return sendPaymentPage(response, payment);
   });
 
@@ -334,6 +578,7 @@ export function createApp(origin: string, repository: PosRepository, identity: I
   });
 
   app.post('/payments/:reference/amount', async (request, response) => {
+    if (!matchesShop(request, response)) return shopError(response);
     const payment = await paymentFor(request, response);
     if (!payment) return notFound(response);
     if (
@@ -353,10 +598,13 @@ export function createApp(origin: string, repository: PosRepository, identity: I
     const path = `/payments/${payment.reference}`;
     if (amount === payment.amount_cents) return response.redirect(303, path);
     try {
-      const updated = await repository.editAmount(payment, amount);
+      const updated = await writeInShop(response, (repo) =>
+        repo.editAmount(paymentScope(response), payment, amount)
+      );
       if (updated) return response.redirect(303, path);
       return conflict(response, await paymentFor(request, response));
-    } catch {
+    } catch (error) {
+      if (error instanceof ShopChanged) return shopError(response);
       return updateUnavailable(response, payment.reference);
     }
   });
@@ -365,11 +613,12 @@ export function createApp(origin: string, repository: PosRepository, identity: I
     const payment = await paymentFor(request, response);
     if (!payment) return notFound(response);
     if (payment.status !== 'pending') return conflict(response, payment);
-    return response.send(voidPaymentPage(response.locals.locale, payment));
+    return response.send(voidPaymentPage(requestLocale(response), payment, requestShop(response)));
   });
 
   function finalizePayment(status: 'received' | 'voided', method: 'receive' | 'voidPayment') {
     return async (request: Request, response: Response) => {
+      if (!matchesShop(request, response)) return shopError(response);
       const payment = await paymentFor(request, response);
       if (!payment) return notFound(response);
       const path = `/payments/${payment.reference}`;
@@ -381,16 +630,15 @@ export function createApp(origin: string, repository: PosRepository, identity: I
         return conflict(response, payment);
       }
       try {
-        const updated = await repository[method](
-          payment.owner_id,
-          payment.reference,
-          payment.revision
+        const updated = await writeInShop(response, (repo) =>
+          repo[method](paymentScope(response), payment.reference, payment.revision)
         );
         if (updated) return response.redirect(303, path);
         const current = await paymentFor(request, response);
         if (current?.status === status) return response.redirect(303, path);
         return conflict(response, current);
-      } catch {
+      } catch (error) {
+        if (error instanceof ShopChanged) return shopError(response);
         return updateUnavailable(response, payment.reference);
       }
     };
@@ -400,6 +648,10 @@ export function createApp(origin: string, repository: PosRepository, identity: I
   app.post('/payments/:reference/void', finalizePayment('voided', 'voidPayment'));
 
   app.use((error: unknown, _request: Request, response: Response, _next: express.NextFunction) => {
+    if (error instanceof ShopChanged) {
+      shopError(response);
+      return;
+    }
     const copy = messages[requestLocale(response)];
     const status =
       error && typeof error === 'object' && 'status' in error ? error.status : undefined;

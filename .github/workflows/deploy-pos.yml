@@ -17,6 +17,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
+      POS_SHARED_SHOPS: ${{ vars.POS_SHARED_SHOPS }}
       POS_ORIGIN: ${{ vars.POS_ORIGIN }}
       POS_SUPABASE_PROJECT_REF: ${{ vars.POS_SUPABASE_PROJECT_REF }}
     steps:
@@ -39,9 +40,10 @@ jobs:
           docker info --format '{{.ServerVersion}}'
           pnpm install --frozen-lockfile
           pnpm --filter paynow-pos build
-      - name: Apply Supabase migrations
+      - name: Apply Supabase migrations and verify runtime grants
         env:
           POS_MIGRATION_DATABASE_URL: ${{ secrets.POS_MIGRATION_DATABASE_URL }}
+          POS_RUNTIME_DATABASE_URL: ${{ secrets.POS_RUNTIME_DATABASE_URL }}
         run: node apps/pos/deploy/release.mjs migrate
       - name: Publish POS Worker and Container
         env:

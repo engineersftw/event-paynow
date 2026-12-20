@@ -1,6 +1,6 @@
 import { formatCents } from '@event-paynow/paynow-qr';
 import { type Locale, languageNames, messages } from './locale';
-import type { Payment, Store } from './repository';
+import type { Payment, Shop, Store } from './repository';
 
 const entities: Record<string, string> = {
   '&': '&amp;',
@@ -17,7 +17,8 @@ export function page(
   title: string,
   content: string,
   signedIn = false,
-  returnTo = '/'
+  returnTo = '/',
+  shop?: Shop
 ) {
   const copy = messages[locale];
   const languageButtons = Object.entries(languageNames)
@@ -36,20 +37,135 @@ export function page(
 <form class="language-switch" method="post" action="/language" aria-label="${copy.language}">
 <input type="hidden" name="returnTo" value="${escapeHtml(returnTo)}">${languageButtons}
 </form>
-${signedIn ? `<nav><a href="/store">${copy.storeSettings}</a><form method="post" action="/auth/sign-out"><button class="quiet">${copy.signOut}</button></form></nav>` : ''}
+${signedIn ? `<nav>${shop ? `<a class="active-shop" href="/shops" aria-label="${copy.switchShop}: ${escapeHtml(shop.display_name)}">${escapeHtml(shop.display_name)}</a>` : ''}<a href="/store">${copy.storeSettings}</a>${shop ? `<a href="/shop/invite">${copy.inviteMember}</a>` : ''}<form method="post" action="/auth/sign-out"><button class="quiet">${copy.signOut}</button></form></nav>` : ''}
 </div></div></header><main>${content}</main></body></html>`;
 }
 
-export function storePage(locale: Locale, store?: Store, error?: string) {
+function shopField(shop?: Shop) {
+  return shop ? `<input type="hidden" name="shop" value="${escapeHtml(shop.id)}">` : '';
+}
+
+export function shopsPage(
+  locale: Locale,
+  shops: Pick<Shop, 'id' | 'display_name'>[],
+  returnTo = '/',
+  activeShop?: Shop
+) {
+  const copy = messages[locale];
+  const paymentLink = returnTo !== '/';
+  const heading = paymentLink ? copy.switchShop : copy.chooseShop;
+  const options = shops
+    .map(
+      (shop) => `<form method="post" action="/shops/select">
+<input type="hidden" name="returnTo" value="${escapeHtml(returnTo)}">
+<button class="quiet" name="shop" value="${escapeHtml(shop.id)}"${shop.id === activeShop?.id ? ' aria-current="true"' : ''}>${escapeHtml(shop.display_name)}</button>
+</form>`
+    )
+    .join('');
+  return page(
+    locale,
+    heading,
+    `<section class="card single"><h1>${heading}</h1>
+${options}<a class="button" href="/shops/new">${copy.createShop}</a></section>`,
+    true,
+    returnTo === '/' ? '/shops' : returnTo,
+    activeShop
+  );
+}
+
+export function inviteCreatePage(locale: Locale, shop: Shop, link?: string) {
+  const copy = messages[locale];
+  const content = link
+    ? `<label for="invite-link">${copy.inviteLink}</label>
+<input id="invite-link" value="${escapeHtml(link)}" readonly autocomplete="off">`
+    : `<form method="post" action="/shop/invite">${shopField(shop)}<button>${copy.createInvite}</button></form>`;
+  return page(
+    locale,
+    copy.inviteMember,
+    `<section class="card single"><h1>${copy.inviteMember}</h1><p>${copy.inviteHelp}</p>${content}</section>`,
+    true,
+    '/shop/invite',
+    shop
+  );
+}
+
+export function invitePage(
+  locale: Locale,
+  options: {
+    signedIn: boolean;
+    signedOutLink?: boolean;
+    shop?: (Pick<Shop, 'display_name'> & { member: boolean }) | undefined;
+  }
+) {
+  const copy = messages[locale];
+  let content: string;
+  if (options.shop) {
+    const label = options.shop.member ? copy.openShop : copy.acceptInvite;
+    content = `<h1>${escapeHtml(options.shop.display_name)}</h1>
+<form method="post" action="/invite/accept"><button>${label}</button></form>`;
+  } else if (options.signedOutLink) {
+    content = `<h1>${copy.inviteSignIn}</h1><a class="button" href="/auth/google">${copy.googleSignIn}</a>`;
+  } else {
+    content = `<h1>${copy.inviteUnavailable}</h1><a href="/">${copy.returnToCheckout}</a>`;
+  }
+  return page(
+    locale,
+    copy.inviteLink,
+    `<section class="card single">${content}</section>`,
+    options.signedIn,
+    '/invite'
+  );
+}
+
+export function inviteLandingPage(locale: Locale, nonce: string) {
   const copy = messages[locale];
   return page(
     locale,
-    copy.storeSettings,
+    copy.inviteLink,
     `<section class="card single">
-<h1>${store ? copy.storeSettings : copy.setUpStore}</h1>
+<p id="invite-invalid" hidden>${copy.inviteUnavailable}</p>
+<noscript><p>${copy.inviteNeedsBrowser}</p></noscript>
+<script nonce="${escapeHtml(nonce)}">
+const token = location.hash.slice(1);
+history.replaceState(null, '', location.pathname);
+const showError = () => { document.getElementById('invite-invalid').hidden = false; };
+if (/^[A-Za-z0-9_-]{43}$/.test(token)) {
+  // Suppress the Referer while retaining the Origin required for the same-origin POST.
+  fetch('/invite/open', {
+    method: 'POST',
+    mode: 'same-origin',
+    redirect: 'manual',
+    referrer: '',
+    referrerPolicy: 'origin',
+    body: new URLSearchParams({ token }),
+  }).then(response => {
+    if (response.type === 'opaqueredirect') location.replace('/invite');
+    else showError();
+  }, showError);
+} else {
+  showError();
+}
+</script></section>`
+  );
+}
+
+export function storePage(
+  locale: Locale,
+  store?: Store,
+  error?: string,
+  shop?: Shop,
+  create = false
+) {
+  const copy = messages[locale];
+  return page(
+    locale,
+    create ? copy.createShop : copy.storeSettings,
+    `<section class="card single">
+<h1>${create ? copy.createShop : store ? copy.storeSettings : copy.setUpStore}</h1>
 <p class="muted">${copy.storeDestination}</p>
 ${error ? `<p role="alert" class="error">${escapeHtml(error)}</p>` : ''}
-<form method="post" action="/store">
+<form method="post" action="${create ? '/shops/new' : '/store'}">
+${shopField(shop)}
 <label for="store-name">${copy.storeName}</label>
 <input id="store-name" name="name" maxlength="80" required value="${escapeHtml(store?.display_name ?? '')}">
 <label for="proxy">${copy.payeeProxy}</label>
@@ -58,7 +174,8 @@ ${error ? `<p role="alert" class="error">${escapeHtml(error)}</p>` : ''}
 <button>${copy.saveStore}</button>
 </form></section>`,
     true,
-    '/store'
+    create ? '/shops/new' : '/store',
+    shop
   );
 }
 
@@ -83,7 +200,8 @@ export function checkoutPage(
     amount = '',
     description = '',
     error,
-  }: { amount?: string; description?: string; error?: string } = {}
+    shop,
+  }: { shop?: Shop | undefined; amount?: string; description?: string; error?: string } = {}
 ) {
   const copy = messages[locale];
   return page(
@@ -94,6 +212,7 @@ export function checkoutPage(
 <h1>${copy.newSale}</h1>
 ${error ? `<p class="error" role="alert">${escapeHtml(error)}</p>` : ''}
 <form method="post" action="/payments">
+${shopField(shop)}
 <input type="hidden" name="submission" value="${escapeHtml(submission)}">
 <label for="amount">${copy.amount}</label>
 <div class="amount-field"><span>SGD</span><input id="amount" name="amount" inputmode="decimal" autocomplete="off" maxlength="12" placeholder="0.00" required value="${escapeHtml(amount)}"></div>
@@ -102,7 +221,9 @@ ${error ? `<p class="error" role="alert">${escapeHtml(error)}</p>` : ''}
 <p id="description-limit" class="muted">${copy.descriptionHelp}</p>
 <button class="primary">${copy.generate}</button>
 </form></section>${payments ? recentPayments(locale, payments) : ''}</div>`,
-    true
+    true,
+    '/',
+    shop
   );
 }
 
@@ -123,13 +244,19 @@ export function paymentPage(
     error,
     editAmount,
     qrImage,
-  }: { error?: string; editAmount?: string; qrImage?: string | undefined } = {}
+    shop,
+  }: {
+    shop?: Shop | undefined;
+    error?: string;
+    editAmount?: string;
+    qrImage?: string | undefined;
+  } = {}
 ) {
   const copy = messages[locale];
   const active = payment.status === 'pending';
   const reference = escapeHtml(payment.reference);
   const amount = formatCents(payment.amount_cents);
-  const revision = `<input type="hidden" name="revision" value="${payment.revision}">`;
+  const revision = `<input type="hidden" name="revision" value="${payment.revision}">${shopField(shop)}`;
   const qrSource = qrImage ?? `/payments/${payment.reference}/qr.png?revision=${payment.revision}`;
   return page(
     locale,
@@ -154,16 +281,17 @@ ${payment.original_amount_cents === null ? '' : `<p class="muted">${copy.replace
 <input id="edit-amount" name="amount" inputmode="decimal" maxlength="12" required value="${escapeHtml(editAmount ?? amount)}">
 <button>${copy.saveAmount}</button></form></details>
 <div class="payment-links"><a href="/">${copy.backToCheckout}</a><a href="/payments/${reference}/void">${copy.voidPayment}</a></div>`
-    : `<p class="muted">${escapeHtml(payment.status === 'voided' ? copy.voidedOn(timestamp[locale].format(payment.voided_at!)) : copy.receivedOn(timestamp[locale].format(payment.received_at!)))}</p>
+    : `<p class="muted">${escapeHtml(payment.status === 'voided' ? copy.voidedOn(timestamp[locale].format(payment.voided_at!)) : (shop ? copy.memberReceivedOn : copy.receivedOn)(timestamp[locale].format(payment.received_at!)))}</p>
 <a class="button primary" href="/">${copy.newSale}</a>`
 }
 </section>`,
     true,
-    `/payments/${payment.reference}`
+    `/payments/${payment.reference}`,
+    shop
   );
 }
 
-export function voidPaymentPage(locale: Locale, payment: Payment) {
+export function voidPaymentPage(locale: Locale, payment: Payment, shop?: Shop) {
   const copy = messages[locale];
   const reference = escapeHtml(payment.reference);
   return page(
@@ -174,11 +302,12 @@ export function voidPaymentPage(locale: Locale, payment: Payment) {
 <p>SGD ${formatCents(payment.amount_cents)} · ${reference}</p>
 <p>${copy.voidExplanation}</p>
 <form method="post" action="/payments/${reference}/void">
-<input type="hidden" name="revision" value="${payment.revision}">
+<input type="hidden" name="revision" value="${payment.revision}">${shopField(shop)}
 <button>${copy.confirmVoid}</button> <a href="/payments/${reference}">${copy.keepPayment}</a>
 </form></section>`,
     true,
-    `/payments/${payment.reference}/void`
+    `/payments/${payment.reference}/void`,
+    shop
   );
 }
 
@@ -204,7 +333,7 @@ button,.button{display:inline-flex;align-items:center;justify-content:center;min
 .recent li+li{border-top:1px solid var(--line)}.recent a{display:flex;align-items:center;justify-content:space-between;gap:.55rem;padding:.65rem .25rem;text-decoration:none;color:inherit}
 .recent a:hover strong{text-decoration:underline}.recent small{display:block;color:#645a70}.recent .badge{margin:0}
 @media(max-width:660px){.workspace{grid-template-columns:1fr}.topbar{flex-wrap:wrap}}
-.store-name{font-size:.88rem;letter-spacing:.04em;font-weight:600;color:#645a70;margin-bottom:.7rem;overflow-wrap:anywhere}
+.active-shop{max-width:15rem;overflow-wrap:anywhere;font-weight:650}.store-name{font-size:.88rem;letter-spacing:.04em;font-weight:600;color:#645a70;margin-bottom:.7rem;overflow-wrap:anywhere}
 .amount-field{display:flex;align-items:center;border:1px solid #a69ab2;border-radius:.8rem;padding:0 1rem;margin-bottom:1.15rem;gap:.6rem}
 .amount-field:focus-within{outline:3px solid #9f6bbe;outline-offset:2px}
 .amount-field span{font-size:.9rem;font-weight:650;color:#645a70}.amount-field input:not([type=checkbox]){border:0;margin:0;outline:0;font-size:clamp(2rem,8vw,3.35rem);font-weight:625;letter-spacing:-.05em;padding:.45rem 0;min-width:0}
