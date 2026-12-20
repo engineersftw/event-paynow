@@ -2,34 +2,63 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { bmpToPng, detectProxyType, parseAmount, renderQrPng } from '@event-paynow/paynow-qr';
 import express, { type Request, type Response } from 'express';
 import type { IdentityProvider } from './identity';
+import { isLocale, type Locale, localeFromPreference, messages } from './locale';
 import type { Payment, PosRepository } from './repository';
 import { checkoutPage, page, paymentPage, storePage, stylesheet, voidPaymentPage } from './view';
 
 const sessionCookie = 'pos_session';
 const attemptCookie = 'pos_login';
+const languageCookie = 'pos_locale';
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const referencePattern = /^[A-Z2-7]{10}$/;
 const sessionSeconds = 8 * 60 * 60;
+const languageLifetime = 365 * 24 * 60 * 60 * 1000;
 const pagePolicy =
   "default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
 const paymentImagePolicy = pagePolicy.replace("img-src 'self'", "img-src 'self' data:");
-const amountError =
-  'Enter an amount from SGD 0.01 to SGD 100,000.00 with up to two decimal places.';
 const randomToken = () => randomBytes(32).toString('base64url');
 
-function cookie(request: Request, name: string) {
+function cookieValue(request: Request, name: string) {
   const prefix = `${name}=`;
-  const token = request.headers.cookie
+  return request.headers.cookie
     ?.split(';')
     .map((part) => part.trim())
     .find((part) => part.startsWith(prefix))
     ?.slice(prefix.length);
+}
+
+function cookie(request: Request, name: string) {
+  const token = cookieValue(request, name);
   return token && /^[\w-]{43}$/.test(token) ? token : undefined;
 }
 
 function formValue(request: Request, field: string): string {
   const value: unknown = request.body?.[field];
   return typeof value === 'string' ? value : '';
+}
+
+function languageReturnPath(path: string) {
+  if (path === '/store' || /^\/payments\/[A-Z2-7]{10}(?:\/void)?$/.test(path)) return path;
+  return '/';
+}
+
+function requestLocale(response: Response): Locale {
+  return response.locals.locale;
+}
+
+function requestError(response: Response, status: number, message: string) {
+  const locale = requestLocale(response);
+  const copy = messages[locale];
+  return response
+    .status(status)
+    .send(
+      page(
+        locale,
+        copy.tryAgain,
+        `<section class="card single"><h1>${copy.tryAgain}</h1><p>${message}</p><a href="/">${copy.returnToCheckout}</a></section>`,
+        !!response.locals.owner
+      )
+    );
 }
 
 async function paymentQrPng(payload: string) {
@@ -52,7 +81,7 @@ async function sendPaymentPage(
       console.error('POS QR rendering failed');
     }
   }
-  return response.send(paymentPage(payment, { ...options, qrImage }));
+  return response.send(paymentPage(requestLocale(response), payment, { ...options, qrImage }));
 }
 
 export function createApp(origin: string, repository: PosRepository, identity: IdentityProvider) {
@@ -65,7 +94,8 @@ export function createApp(origin: string, repository: PosRepository, identity: I
   };
 
   app.disable('x-powered-by');
-  app.use((_request, response, next) => {
+  app.use((request, response, next) => {
+    response.locals.locale = localeFromPreference(cookieValue(request, languageCookie));
     response.set({
       'Cache-Control': 'no-store',
       'Content-Security-Policy': pagePolicy,
@@ -76,7 +106,7 @@ export function createApp(origin: string, repository: PosRepository, identity: I
   });
   app.use((request, response, next) => {
     if (request.method === 'POST' && request.get('origin') !== origin) {
-      response.status(403).send('This request must come from PayNow POS.');
+      requestError(response, 403, messages[requestLocale(response)].originRequired);
       return;
     }
     next();
@@ -89,6 +119,14 @@ export function createApp(origin: string, repository: PosRepository, identity: I
     response.type('css').send(stylesheet);
   });
 
+  app.post('/language', (request, response) => {
+    const locale = formValue(request, 'locale');
+    if (isLocale(locale)) {
+      response.cookie(languageCookie, locale, { ...cookieOptions, maxAge: languageLifetime });
+    }
+    return response.redirect(303, languageReturnPath(formValue(request, 'returnTo')));
+  });
+
   app.get('/auth/google', async (_request, response) => {
     const token = randomToken();
     const attempt = { state: randomToken(), nonce: randomToken(), verifier: randomToken() };
@@ -99,6 +137,8 @@ export function createApp(origin: string, repository: PosRepository, identity: I
   });
 
   app.get('/auth/callback', async (request, response) => {
+    const locale = requestLocale(response);
+    const copy = messages[locale];
     const token = cookie(request, attemptCookie);
     response.clearCookie(attemptCookie, cookieOptions);
     const callback = new URL('/auth/callback', origin);
@@ -110,8 +150,9 @@ export function createApp(origin: string, repository: PosRepository, identity: I
         .status(400)
         .send(
           page(
-            'Sign-in failed',
-            '<section class="card single"><h1>Sign-in failed</h1><a href="/">Return to sign in</a></section>'
+            locale,
+            copy.signInFailed,
+            `<section class="card single"><h1>${copy.signInFailed}</h1><a href="/">${copy.returnToSignIn}</a></section>`
           )
         );
     if (!attempt) return invalid();
@@ -145,12 +186,15 @@ export function createApp(origin: string, repository: PosRepository, identity: I
       next();
       return;
     }
+    const locale = requestLocale(response);
+    const copy = messages[locale];
     response
       .status(request.path === '/' ? 200 : 401)
       .send(
         page(
-          'Sign in',
-          '<section class="card single"><h1>Sign in to PayNow POS</h1><a class="button" href="/auth/google">Continue with Google</a></section>'
+          locale,
+          copy.signIn,
+          `<section class="card single"><h1>${copy.signInHeading}</h1><a class="button" href="/auth/google">${copy.googleSignIn}</a></section>`
         )
       );
   });
@@ -159,34 +203,35 @@ export function createApp(origin: string, repository: PosRepository, identity: I
     const store = await repository.store(response.locals.owner);
     if (!store) return response.redirect(303, '/store');
     return response.send(
-      checkoutPage(store, randomUUID(), await repository.recent(response.locals.owner))
+      checkoutPage(
+        response.locals.locale,
+        store,
+        randomUUID(),
+        await repository.recent(response.locals.owner)
+      )
     );
   });
 
   app.get('/store', async (_request, response) => {
-    response.send(storePage(await repository.store(response.locals.owner)));
+    response.send(storePage(response.locals.locale, await repository.store(response.locals.owner)));
   });
 
   app.post('/store', async (request, response) => {
+    const locale = requestLocale(response);
     const name = formValue(request, 'name').trim();
     const input = formValue(request, 'proxy');
     const proxy = input.length <= 40 ? detectProxyType(input) : null;
     const store = { display_name: name, proxy_type: proxy?.type ?? 'mobile', proxy_value: input };
     if (!name || name.length > 80 || !proxy || formValue(request, 'registered') !== 'yes') {
-      return response
-        .status(422)
-        .send(
-          storePage(
-            store,
-            'Enter a store name and a valid PayNow UEN or mobile number, then confirm its registration.'
-          )
-        );
+      return response.status(422).send(storePage(locale, store, messages[locale].invalidStore));
     }
     await repository.saveStore(response.locals.owner, { ...store, proxy_value: proxy.normalized });
     return response.redirect(303, '/');
   });
 
   app.post('/payments', async (request, response) => {
+    const locale = requestLocale(response);
+    const copy = messages[locale];
     const owner = response.locals.owner;
     const store = await repository.store(owner);
     if (!store) return response.redirect(303, '/store');
@@ -196,7 +241,7 @@ export function createApp(origin: string, repository: PosRepository, identity: I
     const description = descriptionInput.trim() || null;
     const submission = formValue(request, 'submission');
     const redisplay = (status: number, error: string, formSubmission = submission) => {
-      const html = checkoutPage(store, formSubmission, undefined, {
+      const html = checkoutPage(locale, store, formSubmission, undefined, {
         amount: input,
         description: descriptionInput,
         error,
@@ -204,29 +249,27 @@ export function createApp(origin: string, repository: PosRepository, identity: I
       return response.status(status).send(html);
     };
     if (!amount || !uuidPattern.test(submission)) {
-      return redisplay(422, amountError, uuidPattern.test(submission) ? submission : randomUUID());
+      return redisplay(
+        422,
+        copy.invalidAmount,
+        uuidPattern.test(submission) ? submission : randomUUID()
+      );
     }
     if (description && ([...description].length > 120 || description.includes('\0'))) {
-      return redisplay(422, 'Enter a plain-text description of up to 120 characters.');
+      return redisplay(422, copy.invalidDescription);
     }
     let payment: Awaited<ReturnType<PosRepository['issue']>>;
     try {
       payment = await repository.issue(owner, submission, amount, description);
     } catch {
-      return redisplay(
-        503,
-        'We could not confirm the sale was saved. Select Generate QR to retry.'
-      );
+      return redisplay(503, copy.saleSaveFailed);
     }
     if (!payment) return response.redirect(303, '/store');
     if (
       (payment.original_amount_cents ?? payment.amount_cents) !== amount ||
       payment.description !== description
     ) {
-      return redisplay(
-        409,
-        'This checkout already created a sale with different details. Open it from Recent payments or start a new sale.'
-      );
+      return redisplay(409, copy.saleConflict);
     }
     return response.redirect(303, `/payments/${payment.reference}`);
   });
@@ -237,34 +280,44 @@ export function createApp(origin: string, repository: PosRepository, identity: I
     return repository.payment(response.locals.owner, reference);
   }
 
-  const notFound = (response: Response) =>
-    response
+  const notFound = (response: Response) => {
+    const locale = requestLocale(response);
+    const copy = messages[locale];
+    return response
       .status(404)
       .send(
         page(
-          'Payment unavailable',
-          '<h1>Payment unavailable</h1><a href="/">Back to checkout</a>',
+          locale,
+          copy.paymentUnavailable,
+          `<h1>${copy.paymentUnavailable}</h1><a href="/">${copy.backToCheckout}</a>`,
           true
         )
       );
+  };
 
   const conflict = (response: Response, payment: Payment | undefined) => {
     if (!payment) return notFound(response);
     return sendPaymentPage(response.status(409), payment, {
-      error: 'This payment has changed. Check the current details before trying again.',
+      error: messages[requestLocale(response)].paymentConflict,
     });
   };
 
-  const updateUnavailable = (response: Response, reference: string) =>
-    response.status(503).send(
+  const updateUnavailable = (response: Response, reference: string) => {
+    const locale = requestLocale(response);
+    const copy = messages[locale];
+    const path = `/payments/${reference}`;
+    return response.status(503).send(
       page(
-        'Payment update unavailable',
-        `<section class="card single"><h1>Check the payment again</h1>
-<p>We could not confirm that your update was saved.</p>
-<a class="button" href="/payments/${reference}">Reopen payment</a></section>`,
-        true
+        locale,
+        copy.updateUnavailable,
+        `<section class="card single"><h1>${copy.checkPaymentAgain}</h1>
+<p>${copy.updateUnconfirmed}</p>
+<a class="button" href="${path}">${copy.reopenPayment}</a></section>`,
+        true,
+        path
       )
     );
+  };
 
   app.get('/payments/:reference', async (request, response) => {
     const payment = await paymentFor(request, response);
@@ -293,7 +346,7 @@ export function createApp(origin: string, repository: PosRepository, identity: I
     const amount = parseAmount(input);
     if (!amount) {
       return sendPaymentPage(response.status(422), payment, {
-        error: amountError,
+        error: messages[requestLocale(response)].invalidAmount,
         editAmount: input,
       });
     }
@@ -312,7 +365,7 @@ export function createApp(origin: string, repository: PosRepository, identity: I
     const payment = await paymentFor(request, response);
     if (!payment) return notFound(response);
     if (payment.status !== 'pending') return conflict(response, payment);
-    return response.send(voidPaymentPage(payment));
+    return response.send(voidPaymentPage(response.locals.locale, payment));
   });
 
   function finalizePayment(status: 'received' | 'voided', method: 'receive' | 'voidPayment') {
@@ -347,21 +400,15 @@ export function createApp(origin: string, repository: PosRepository, identity: I
   app.post('/payments/:reference/void', finalizePayment('voided', 'voidPayment'));
 
   app.use((error: unknown, _request: Request, response: Response, _next: express.NextFunction) => {
+    const copy = messages[requestLocale(response)];
     const status =
       error && typeof error === 'object' && 'status' in error ? error.status : undefined;
     if (status === 400 || status === 413) {
-      response.status(status).send('Invalid form submission.');
+      requestError(response, status, copy.invalidForm);
       return;
     }
     console.error('POS request failed');
-    response
-      .status(503)
-      .send(
-        page(
-          'Try again',
-          '<section class="card single"><h1>Try again</h1><p>The request could not be completed.</p><a href="/">Return to checkout</a></section>'
-        )
-      );
+    requestError(response, 503, copy.requestFailed);
   });
   return app;
 }

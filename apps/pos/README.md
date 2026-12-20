@@ -2,6 +2,8 @@
 
 The POS runs as a standalone Node.js 22+ web app with PostgreSQL and Google sign-in.
 
+Select **English** or **简体中文** in the header before or after signing in. English is the default. The POS remembers your choice in the same browser across visits and sign-in sessions.
+
 ## Manage payments at the counter
 
 - Add an optional description of up to 120 characters when you generate a QR. The description appears in Recent payments and in the payment detail. It stays inside the POS.

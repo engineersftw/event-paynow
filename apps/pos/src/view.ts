@@ -1,4 +1,5 @@
 import { formatCents } from '@event-paynow/paynow-qr';
+import { type Locale, languageNames, messages } from './locale';
 import type { Payment, Store } from './repository';
 
 const entities: Record<string, string> = {
@@ -11,50 +12,70 @@ const entities: Record<string, string> = {
 
 const escapeHtml = (value: string) =>
   value.replace(/[&<>"']/g, (character) => entities[character]!);
-const statusLabels = { pending: 'Pending', received: 'Received', voided: 'Voided' };
-
-export function page(title: string, content: string, signedIn = false) {
+export function page(
+  locale: Locale,
+  title: string,
+  content: string,
+  signedIn = false,
+  returnTo = '/'
+) {
+  const copy = messages[locale];
+  const languageButtons = Object.entries(languageNames)
+    .map(
+      ([value, label]) =>
+        `<button class="quiet" name="locale" value="${value}" lang="${value}" aria-pressed="${value === locale}">${label}</button>`
+    )
+    .join('');
   return `<!doctype html>
-<html lang="en-SG"><head><meta charset="utf-8">
+<html lang="${locale}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${escapeHtml(title)} · PayNow POS</title><link rel="stylesheet" href="/style.css">
 </head><body><header><div class="topbar">
 <a class="brand" href="/"><span class="brand-mark" aria-hidden="true"></span>PayNow <strong>POS</strong></a>
-${signedIn ? '<nav><a href="/store">Store settings</a><form method="post" action="/auth/sign-out"><button class="quiet">Sign out</button></form></nav>' : ''}
-</div></header><main>${content}</main></body></html>`;
+<div class="header-controls">
+<form class="language-switch" method="post" action="/language" aria-label="${copy.language}">
+<input type="hidden" name="returnTo" value="${escapeHtml(returnTo)}">${languageButtons}
+</form>
+${signedIn ? `<nav><a href="/store">${copy.storeSettings}</a><form method="post" action="/auth/sign-out"><button class="quiet">${copy.signOut}</button></form></nav>` : ''}
+</div></div></header><main>${content}</main></body></html>`;
 }
 
-export function storePage(store?: Store, error?: string) {
+export function storePage(locale: Locale, store?: Store, error?: string) {
+  const copy = messages[locale];
   return page(
-    'Store settings',
+    locale,
+    copy.storeSettings,
     `<section class="card single">
-<h1>${store ? 'Store settings' : 'Set up your store'}</h1>
-<p class="muted">Choose where customers will send their PayNow payments.</p>
+<h1>${store ? copy.storeSettings : copy.setUpStore}</h1>
+<p class="muted">${copy.storeDestination}</p>
 ${error ? `<p role="alert" class="error">${escapeHtml(error)}</p>` : ''}
 <form method="post" action="/store">
-<label for="store-name">Store name</label>
+<label for="store-name">${copy.storeName}</label>
 <input id="store-name" name="name" maxlength="80" required value="${escapeHtml(store?.display_name ?? '')}">
-<label for="proxy">PayNow UEN or Singapore mobile number</label>
+<label for="proxy">${copy.payeeProxy}</label>
 <input id="proxy" name="proxy" maxlength="40" required value="${escapeHtml(store?.proxy_value ?? '')}">
-<label class="confirm"><input type="checkbox" name="registered" value="yes" required> I’ve checked that this destination is registered for PayNow.</label>
-<button>Save store</button>
+<label class="confirm"><input type="checkbox" name="registered" value="yes" required> ${copy.confirmProxy}</label>
+<button>${copy.saveStore}</button>
 </form></section>`,
-    true
+    true,
+    '/store'
   );
 }
 
-function recentPayments(payments: Payment[]) {
+function recentPayments(locale: Locale, payments: Payment[]) {
+  const copy = messages[locale];
   const rows = payments.map(
     (payment) => `<li><a href="/payments/${escapeHtml(payment.reference)}">
-<span><strong>SGD ${formatCents(payment.amount_cents)}</strong>${payment.description ? `<small class="description">${escapeHtml(payment.description)}</small>` : ''}<small>${escapeHtml(payment.reference)} · ${timestamp.format(payment.created_at)}</small></span>
-<span class="badge ${payment.status}">${statusLabels[payment.status]}</span>
+<span><strong>SGD ${formatCents(payment.amount_cents)}</strong>${payment.description ? `<small class="description">${escapeHtml(payment.description)}</small>` : ''}<small>${escapeHtml(payment.reference)} · ${timestamp[locale].format(payment.created_at)}</small></span>
+<span class="badge ${payment.status}">${copy[payment.status]}</span>
 </a></li>`
   );
-  return `<aside class="card recent"><h2>Recent payments</h2>
-${rows.length ? `<ul>${rows.join('')}</ul>` : '<p class="muted">No payments yet.</p>'}</aside>`;
+  return `<aside class="card recent"><h2>${copy.recentPayments}</h2>
+${rows.length ? `<ul>${rows.join('')}</ul>` : `<p class="muted">${copy.noPayments}</p>`}</aside>`;
 }
 
 export function checkoutPage(
+  locale: Locale,
   store: Store,
   submission: string,
   payments: Payment[] | undefined,
@@ -64,32 +85,39 @@ export function checkoutPage(
     error,
   }: { amount?: string; description?: string; error?: string } = {}
 ) {
+  const copy = messages[locale];
   return page(
-    'Checkout',
+    locale,
+    copy.checkout,
     `<div class="workspace"><section class="card checkout">
 <div class="store-name">${escapeHtml(store.display_name)}</div>
-<h1>New sale</h1>
+<h1>${copy.newSale}</h1>
 ${error ? `<p class="error" role="alert">${escapeHtml(error)}</p>` : ''}
 <form method="post" action="/payments">
 <input type="hidden" name="submission" value="${escapeHtml(submission)}">
-<label for="amount">Amount</label>
+<label for="amount">${copy.amount}</label>
 <div class="amount-field"><span>SGD</span><input id="amount" name="amount" inputmode="decimal" autocomplete="off" maxlength="12" placeholder="0.00" required value="${escapeHtml(amount)}"></div>
-<label for="description">Description (optional)</label>
+<label for="description">${copy.description}</label>
 <input id="description" name="description" value="${escapeHtml(description)}" aria-describedby="description-limit">
-<p id="description-limit" class="muted">Up to 120 characters. Visible in this POS.</p>
-<button class="primary">Generate QR</button>
-</form></section>${payments ? recentPayments(payments) : ''}</div>`,
+<p id="description-limit" class="muted">${copy.descriptionHelp}</p>
+<button class="primary">${copy.generate}</button>
+</form></section>${payments ? recentPayments(locale, payments) : ''}</div>`,
     true
   );
 }
 
-const timestamp = new Intl.DateTimeFormat('en-SG', {
+const timestampOptions = {
   dateStyle: 'medium',
   timeStyle: 'short',
   timeZone: 'Asia/Singapore',
-});
+} as const;
+const timestamp: Record<Locale, Intl.DateTimeFormat> = {
+  'en-SG': new Intl.DateTimeFormat('en-SG', timestampOptions),
+  'zh-Hans-SG': new Intl.DateTimeFormat('zh-Hans-SG', timestampOptions),
+};
 
 export function paymentPage(
+  locale: Locale,
   payment: Payment,
   {
     error,
@@ -97,53 +125,60 @@ export function paymentPage(
     qrImage,
   }: { error?: string; editAmount?: string; qrImage?: string | undefined } = {}
 ) {
+  const copy = messages[locale];
   const active = payment.status === 'pending';
   const reference = escapeHtml(payment.reference);
+  const amount = formatCents(payment.amount_cents);
   const revision = `<input type="hidden" name="revision" value="${payment.revision}">`;
   const qrSource = qrImage ?? `/payments/${payment.reference}/qr.png?revision=${payment.revision}`;
   return page(
-    'Payment',
+    locale,
+    copy.payment,
     `<section class="card payment">
 <div class="store-name">${escapeHtml(payment.merchant_name)}</div>
-<p class="badge ${payment.status}">${statusLabels[payment.status]}</p>
-<h1 class="total"><span>SGD</span> ${formatCents(payment.amount_cents)}</h1>
-<p class="reference">Reference <strong>${reference}</strong></p>
+<p class="badge ${payment.status}">${copy[payment.status]}</p>
+<h1 class="total"><span>SGD</span> ${amount}</h1>
+<p class="reference">${copy.reference} <strong>${reference}</strong></p>
 ${payment.description ? `<p class="description">${escapeHtml(payment.description)}</p>` : ''}
 ${error ? `<p class="error" role="alert">${escapeHtml(error)}</p>` : ''}
 ${
   active
-    ? `<img class="payment-qr" src="${escapeHtml(qrSource)}" alt="Scan with a banking app to pay SGD ${formatCents(payment.amount_cents)}">
-${payment.original_amount_cents === null ? '' : '<p class="muted">Amount updated. Use this QR in place of any earlier copy.</p>'}
-<p class="muted">Check the credited amount in your banking app before confirming.</p>
-<form method="post" action="/payments/${reference}/receive">${revision}<button class="primary">Mark as received</button></form>
+    ? `<img class="payment-qr" src="${escapeHtml(qrSource)}" alt="${escapeHtml(copy.scanQr(amount))}">
+${payment.original_amount_cents === null ? '' : `<p class="muted">${copy.replacementQr}</p>`}
+<p class="muted">${copy.checkBank}</p>
+<form method="post" action="/payments/${reference}/receive">${revision}<button class="primary">${copy.markReceived}</button></form>
 <details class="payment-edit"${editAmount !== undefined ? ' open' : ''}>
-<summary>Edit amount</summary>
+<summary>${copy.editAmount}</summary>
 <form method="post" action="/payments/${reference}/amount">${revision}
-<label for="edit-amount">New amount (SGD)</label>
-<input id="edit-amount" name="amount" inputmode="decimal" maxlength="12" required value="${escapeHtml(editAmount ?? formatCents(payment.amount_cents))}">
-<button>Save amount</button></form></details>
-<div class="payment-links"><a href="/">Back to checkout</a><a href="/payments/${reference}/void">Void payment</a></div>`
-    : `<p class="muted">${payment.status === 'voided' ? `Voided on ${timestamp.format(payment.voided_at!)} SGT.` : `Recorded by you on ${timestamp.format(payment.received_at!)} SGT.`}</p>
-<a class="button primary" href="/">New sale</a>`
+<label for="edit-amount">${copy.newAmount}</label>
+<input id="edit-amount" name="amount" inputmode="decimal" maxlength="12" required value="${escapeHtml(editAmount ?? amount)}">
+<button>${copy.saveAmount}</button></form></details>
+<div class="payment-links"><a href="/">${copy.backToCheckout}</a><a href="/payments/${reference}/void">${copy.voidPayment}</a></div>`
+    : `<p class="muted">${escapeHtml(payment.status === 'voided' ? copy.voidedOn(timestamp[locale].format(payment.voided_at!)) : copy.receivedOn(timestamp[locale].format(payment.received_at!)))}</p>
+<a class="button primary" href="/">${copy.newSale}</a>`
 }
 </section>`,
-    true
+    true,
+    `/payments/${payment.reference}`
   );
 }
 
-export function voidPaymentPage(payment: Payment) {
+export function voidPaymentPage(locale: Locale, payment: Payment) {
+  const copy = messages[locale];
   const reference = escapeHtml(payment.reference);
   return page(
-    'Void payment',
+    locale,
+    copy.voidPayment,
     `<section class="card single">
-<h1>Void payment?</h1>
+<h1>${copy.confirmVoidHeading}</h1>
 <p>SGD ${formatCents(payment.amount_cents)} · ${reference}</p>
-<p>This removes the payment from recent payments and retires its QR in the POS. Voiding cannot cancel a PayNow transfer.</p>
+<p>${copy.voidExplanation}</p>
 <form method="post" action="/payments/${reference}/void">
 <input type="hidden" name="revision" value="${payment.revision}">
-<button>Confirm void</button> <a href="/payments/${reference}">Keep payment</a>
+<button>${copy.confirmVoid}</button> <a href="/payments/${reference}">${copy.keepPayment}</a>
 </form></section>`,
-    true
+    true,
+    `/payments/${payment.reference}/void`
   );
 }
 
@@ -154,7 +189,8 @@ body{margin:0} header{background:#fff;border-bottom:1px solid var(--line)}
 .topbar{max-width:72rem;margin:auto;display:flex;justify-content:space-between;align-items:center;gap:1rem;padding:1rem clamp(1rem,5vw,3rem)}
 .brand{display:flex;align-items:center;gap:.4rem;font-size:1.05rem;white-space:nowrap;text-decoration:none;color:#20172b}
 .brand-mark{width:1.2rem;height:1.2rem;border:4px solid var(--accent);border-radius:.35rem;margin-right:.35rem}
-nav{display:flex;align-items:center;gap:clamp(.65rem,3vw,1.5rem);font-size:.9rem}
+nav,.header-controls,.language-switch{display:flex;align-items:center;flex-wrap:wrap;gap:clamp(.65rem,3vw,1.5rem);font-size:.9rem}
+.language-switch{gap:.4rem}.language-switch button{padding-inline:.45rem}.language-switch [aria-pressed="true"]{background:#f3edf7}
 main{max-width:72rem;margin:auto;padding:clamp(1rem,5vw,3rem)}
 h1,h2,p{margin:0 0 1rem}h1{font-size:clamp(1.7rem,4vw,2.7rem);line-height:1.12;letter-spacing:-.04em}h2{font-size:1.1rem;letter-spacing:-.015em}
 a{color:var(--accent)}a:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid #9f6bbe;outline-offset:3px}
