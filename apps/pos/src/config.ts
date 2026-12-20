@@ -24,5 +24,6 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env) {
     clientSecret: GOOGLE_CLIENT_SECRET,
     origin: url.origin,
     port,
+    build: env.POS_BUILD || 'dev',
   };
 }

@@ -17,7 +17,8 @@ const app = createApp(
   config.origin,
   new PosRepository(pool),
   googleIdentity(config.origin, config.clientId, config.clientSecret),
-  config.sharedShops
+  config.sharedShops,
+  config.build
 );
 const server = app.listen(config.port, () =>
   console.info(`PayNow POS listening on port ${config.port}`)

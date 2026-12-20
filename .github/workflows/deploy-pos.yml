@@ -80,3 +80,7 @@ jobs:
           if [[ "$POS_CONTAINER_PLACEMENT" == probe-apac-se ]]; then
             check_health '/healthz?placement=apac-se'
           fi
+          apps/pos/deploy/verify-build.sh "$POS_ORIGIN" /healthz "$GITHUB_SHA"
+          if [[ "$POS_CONTAINER_PLACEMENT" == probe-apac-se ]]; then
+            apps/pos/deploy/verify-build.sh "$POS_ORIGIN" '/healthz?placement=apac-se' "$GITHUB_SHA"
+          fi
