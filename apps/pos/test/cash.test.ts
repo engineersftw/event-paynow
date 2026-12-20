@@ -22,16 +22,38 @@ test.skipIf(!testDatabaseUrl)(
     const account = await repo.account('https://identity.example', 'cashier');
     const [shop] = await repo.shops(account);
     const saleForm = { ...form, shop: shop!.id };
-    expect((await app.post('/payments/cash', { ...saleForm, amount: '0' }, session)).status).toBe(
-      422
+    const checkout = { ...saleForm, payment_method: 'cash' };
+    const invalidAmount = await app.post(
+      '/payments/checkout',
+      { ...checkout, amount: '0' },
+      session
     );
+    expect(invalidAmount.status).toBe(422);
+    expect(await invalidAmount.text()).toMatch(/value="cash" checked/);
+    const invalidDescription = await app.post(
+      '/payments/checkout',
+      { ...checkout, description: 'x'.repeat(121) },
+      session
+    );
+    expect(invalidDescription.status).toBe(422);
+    expect(await invalidDescription.text()).toMatch(/value="cash" checked/);
+    for (const form of [saleForm, { ...saleForm, payment_method: 'card' }]) {
+      expect((await app.post('/payments/checkout', form, session)).status).toBe(422);
+    }
+    const duplicate = new URLSearchParams(checkout);
+    duplicate.append('payment_method', 'paynow');
     expect(
-      (await app.post('/payments/cash', { ...saleForm, description: 'x'.repeat(121) }, session))
-        .status
+      (
+        await fetch(`${app.origin}/payments/checkout`, {
+          method: 'POST',
+          headers: { origin: app.origin, cookie: session },
+          body: duplicate,
+        })
+      ).status
     ).toBe(422);
     expect((await repo.recent({ shopId: shop!.id, account })).length).toBe(0);
 
-    const created = await app.post('/payments/cash', saleForm, session);
+    const created = await app.post('/payments/checkout', checkout, session);
     expect(created.status).toBe(303);
     const path = created.headers.get('location')!;
     const [original] = await repo.recent({ shopId: shop!.id, account });
@@ -45,6 +67,10 @@ test.skipIf(!testDatabaseUrl)(
       409
     );
     expect((await app.post('/payments', saleForm, session)).status).toBe(409);
+    expect(
+      (await app.post('/payments/checkout', { ...checkout, payment_method: 'paynow' }, session))
+        .status
+    ).toBe(409);
 
     const detail = await (await app.get(path, session)).text();
     expect(detail).toContain('Cash received on');

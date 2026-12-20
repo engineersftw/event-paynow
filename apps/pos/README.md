@@ -7,6 +7,8 @@ The POS runs as a standalone Node.js 22+ web app with PostgreSQL and Google sign
 
 Open the POS home page to see how counter checkout works, then choose **Continue with Google**. Returning shopkeepers go straight to checkout, shop selection or store setup, depending on their account.
 
+Your Google display name appears in the header next to **Sign out**. With an active shared shop, select its name to return to checkout. On a narrow landscape screen, scroll the header horizontally to reach the remaining links.
+
 Select **English** or **简体中文** in the header before or after signing in. English is the default. The POS remembers your choice in the same browser across visits and sign-in sessions.
 
 Use the **A** button in the header, before or after signing in, to make all text **Large** (125%) or **Extra large** (150%). Standard follows your browser's own font-size setting and is the default. The POS remembers the size in the same browser, like the language, and does not store it on the server or against your account, so another browser or device starts at Standard. The payment QR keeps its size.
@@ -14,8 +16,8 @@ Use the **A** button in the header, before or after signing in, to make all text
 ## Manage payments at the counter
 
 - Set up the shop's PayNow destination before using checkout, including Cash sales.
-- For PayNow, enter the sale amount and choose **Generate PayNow QR**. Verify the credit in your banking app before selecting **Mark as received**.
-- For physical cash, enter the sale amount and choose **Record cash received** after taking the money. The POS saves the sale as received immediately and displays a Cash confirmation.
+- For PayNow, leave **PayNow** selected and choose **Generate PayNow QR**. Verify the credit in your banking app before selecting **Mark as received**.
+- For physical cash, select **Cash** and choose **Record cash received** after taking the money. The POS saves the sale as received immediately and displays a Cash confirmation.
 - Add an optional description of up to 120 characters to either type of sale. Shopkeepers can see it in Recent payments, payment details and Reports, including their CSV downloads.
 - Open a pending payment and select **Edit amount** to correct it. Use the replacement QR and confirm the credited amount in your banking app before marking the payment as received.
 - Open a pending payment and select **Void payment**, then **Confirm void**. It disappears from Recent payments and the POS retires its QR. You can still open the voided record from its original link. A copied QR cannot be revoked by the POS, and voiding cannot reverse a transfer.

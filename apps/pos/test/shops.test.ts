@@ -33,8 +33,14 @@ test.skipIf(!testDatabaseUrl)(
     const picker = await (await app.get('/', selection)).text();
     assert.match(picker, /Choose a shop/);
     assert.match(picker, /South counter/);
-    assert.match(await (await app.get('/', owner)).text(), /class="active-shop">South counter/);
-    assert.match(await (await app.get('/', fresh)).text(), /class="active-shop">North counter/);
+    assert.match(
+      await (await app.get('/', owner)).text(),
+      /class="active-shop"[^>]*>South counter/
+    );
+    assert.match(
+      await (await app.get('/', fresh)).text(),
+      /class="active-shop"[^>]*>North counter/
+    );
 
     const submission = randomUUID();
     const northForm = { shop: north.id, submission, amount: '12.50', description: 'North sale' };
@@ -207,7 +213,7 @@ test.skipIf(!testDatabaseUrl)(
     const html = await (await app.get('/', founder)).text();
     assert.match(html, /<summary[^>]*>.*<span>EN<\/span>/s);
     assert.doesNotMatch(html, /href="\/shop\/invite"/);
-    assert.match(html, /<span class="active-shop">North counter<\/span>/);
+    assert.match(html, /<a href="\/" class="active-shop"[^>]*>North counter<\/a>/);
     assert.match(html, /class="switch-shop" href="\/shops"/);
 
     const browser = await chromium.launch();

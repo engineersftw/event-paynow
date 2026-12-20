@@ -13,7 +13,9 @@ import {
   type ShopReport,
 } from './report';
 import type { Member, Payment, Person, Shop, Store } from './repository';
-import { currentTextSize, textSizes } from './text-size';
+import type { PaymentMethod } from './schema';
+import { textSizes } from './text-size';
+import { currentViewContext } from './view-context';
 
 const entities: Record<string, string> = {
   '&': '&amp;',
@@ -79,7 +81,8 @@ export function page(
   const title = `${typeof heading === 'string' ? heading : heading.text} · PayNow POS`;
   const metadata =
     typeof heading === 'string' ? '' : landingMetadata(locale, title, heading.publicOrigin);
-  const textSize = currentTextSize();
+  const { textSize, account } = currentViewContext();
+  const accountLabel = account?.name?.trim() || account?.email?.trim() || copy.unnamedShopkeeper;
   const sizeLabels = {
     standard: copy.textStandard,
     large: copy.textLarge,
@@ -103,8 +106,15 @@ export function page(
 <title>${escapeHtml(title)}</title><link rel="stylesheet" href="${stylesheetPath}">
 <link rel="icon" type="${posIcon.type}" sizes="${posIcon.width}x${posIcon.height}" href="${posIcon.path}">
 ${metadata}
-</head><body><header><div class="topbar">
+</head><body><header><div class="topbar"><div class="header-row">
 <a class="brand" href="/"><img src="${posLogo.path}" width="${posLogo.width}" height="${posLogo.height}" alt="PayNow POS"></a>
+${
+  signedIn
+    ? `<nav class="account-nav">${shop ? `<a href="/" class="active-shop"${returnTo === '/' ? ' aria-current="page"' : ''}>${escapeHtml(shop.display_name)}</a><a class="switch-shop" href="/shops">${swapIcon}${copy.switchShop}</a><a href="/reports?shop=${escapeHtml(shop.id)}"${returnTo.startsWith('/reports?') ? ' aria-current="page"' : ''}>${copy.reports}</a>` : ''}<a href="/store">${copy.storeSettings}</a></nav>
+<div class="header-account"><span class="account-name">${escapeHtml(accountLabel)}</span><form method="post" action="/auth/sign-out"><button class="quiet">${copy.signOut}</button></form></div>`
+    : ''
+}
+</div>
 <div class="header-menus"><details class="text-size-menu"><summary aria-label="${copy.textSize}: ${sizeLabels[textSize]}"><span class="text-size-icon" aria-hidden="true">A<small>A</small></span></summary>
 <form class="language-switch" method="post" action="/text-size" aria-label="${copy.textSize}">
 <input type="hidden" name="returnTo" value="${escapeHtml(returnTo)}">${sizeButtons}
@@ -112,7 +122,6 @@ ${metadata}
 <form class="language-switch" method="post" action="/language" aria-label="${copy.language}">
 <input type="hidden" name="returnTo" value="${escapeHtml(returnTo)}">${languageButtons}
 </form></details></div></div>
-${signedIn ? `<nav class="account-nav">${shop ? `<span class="active-shop">${escapeHtml(shop.display_name)}</span><a class="switch-shop" href="/shops">${swapIcon}${copy.switchShop}</a><a href="/reports?shop=${escapeHtml(shop.id)}"${returnTo.startsWith('/reports?') ? ' aria-current="page"' : ''}>${copy.reports}</a>` : ''}<a href="/store">${copy.storeSettings}</a><form method="post" action="/auth/sign-out"><button class="quiet">${copy.signOut}</button></form></nav>` : ''}
 </header><main>${content}</main></body></html>`;
 }
 
@@ -332,8 +341,15 @@ export function checkoutPage(
     amount = '',
     description = '',
     error,
+    paymentMethod = 'paynow',
     shop,
-  }: { shop?: Shop | undefined; amount?: string; description?: string; error?: string } = {}
+  }: {
+    shop?: Shop | undefined;
+    amount?: string;
+    description?: string;
+    error?: string;
+    paymentMethod?: PaymentMethod;
+  } = {}
 ) {
   const copy = messages[locale];
   return page(
@@ -343,7 +359,7 @@ export function checkoutPage(
 <div class="store-name">${escapeHtml(store.display_name)}</div>
 <h1>${copy.newSale}</h1>
 ${error ? `<p class="error" role="alert">${escapeHtml(error)}</p>` : ''}
-<form method="post" action="/payments">
+<form method="post" action="/payments/checkout">
 ${shopField(shop)}
 <input type="hidden" name="submission" value="${escapeHtml(submission)}">
 <label for="amount">${copy.amount}</label>
@@ -351,10 +367,14 @@ ${shopField(shop)}
 <label for="description">${copy.description}</label>
 <input id="description" name="description" value="${escapeHtml(description)}" aria-describedby="description-limit">
 <p id="description-limit" class="muted">${copy.descriptionHelp}</p>
-<div class="checkout-actions" role="group" aria-label="${copy.paymentMethod}">
-<button class="primary">${copy.generate}</button>
-<button class="checkout-cash" formaction="/payments/cash">${copy.recordCash}</button>
-</div>
+<fieldset class="checkout-method">
+<legend>${copy.paymentMethod}</legend>
+<input id="method-paynow" type="radio" name="payment_method" value="paynow"${paymentMethod === 'paynow' ? ' checked' : ''}>
+<label for="method-paynow">${copy.paymentMethods.paynow}</label>
+<input id="method-cash" type="radio" name="payment_method" value="cash"${paymentMethod === 'cash' ? ' checked' : ''}>
+<label for="method-cash">${copy.paymentMethods.cash}</label>
+<button class="primary"><span class="submit-paynow">${copy.generate}</span><span class="submit-cash">${copy.recordCash}</span></button>
+</fieldset>
 </form></section>${payments ? recentPayments(locale, payments) : ''}</div>`,
     true,
     '/',
@@ -552,11 +572,14 @@ export const stylesheet = `
 :root{font-family:Geist,system-ui,sans-serif;color:#20172b;background:#f6f3f8;line-height:1.5;--accent:#652a88;--line:#e6deed}
 *,*::before,*::after{box-sizing:border-box}
 body{margin:0} header{background:#fff;border-bottom:1px solid var(--line)}
-.topbar{max-width:72rem;margin:auto;display:flex;justify-content:space-between;align-items:center;gap:1rem;padding:1rem clamp(1rem,5vw,3rem)}
+.topbar{max-width:72rem;margin:auto;display:flex;align-items:flex-start;gap:.65rem;padding:.85rem clamp(.75rem,3.5vw,2.5rem)}
+.header-row{flex:1;min-width:0;display:flex;align-items:center;flex-wrap:wrap;gap:.65rem 1.1rem}
 .brand{display:inline-flex;align-items:center;min-width:0;min-height:2.5rem}
 .brand img{display:block;width:clamp(8.5rem,40vw,10.625rem);max-width:100%;height:auto}
 nav,.language-switch{display:flex;align-items:center;flex-wrap:wrap;gap:clamp(.65rem,3vw,1.5rem);font-size:.9rem}
-.account-nav{max-width:72rem;margin:auto;padding:0 clamp(1rem,5vw,3rem) .85rem}
+.account-nav{min-width:0;gap:.45rem .75rem}
+.header-account{max-width:100%;margin-inline-start:auto;display:flex;align-items:center;justify-content:flex-end;gap:.55rem;font-size:.9rem}
+.account-name{min-width:0;overflow-wrap:anywhere;text-align:end;font-weight:650}.header-account form{flex:none}.header-account button{white-space:nowrap}
 .language-menu,.text-size-menu{position:relative;font-size:.9rem}.language-menu summary,.text-size-menu summary{display:flex;align-items:center;gap:.35rem;min-height:2.5rem;padding:0 .7rem;border:1px solid var(--line);border-radius:.65rem;color:var(--accent);font-weight:650;cursor:pointer;list-style:none}
 .language-menu summary::-webkit-details-marker,.text-size-menu summary::-webkit-details-marker{display:none}.language-menu summary:focus-visible,.text-size-menu summary:focus-visible{outline:3px solid #9f6bbe;outline-offset:3px}
 .language-menu .language-switch,.text-size-menu .language-switch{position:absolute;right:0;top:calc(100% + .35rem);z-index:2;flex-direction:column;align-items:stretch;gap:.2rem;min-width:9rem;padding:.35rem;background:#fff;border:1px solid var(--line);border-radius:.8rem;box-shadow:0 8px 24px #20172b1f}
@@ -564,7 +587,7 @@ nav,.language-switch{display:flex;align-items:center;flex-wrap:wrap;gap:clamp(.6
 .shop-list{display:grid;gap:.75rem;margin-bottom:1.25rem}.shop-list form{margin:0}.shop-choice{width:100%;min-height:2.75rem;background:#f3edf7;color:var(--accent);border:1px solid var(--line);justify-content:flex-start;text-align:left}.shop-choice:hover{background:#e9dff1}.shop-choice[aria-current=true]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
 .members{list-style:none;margin:0 0 1.25rem;padding:0}.members li{display:flex;justify-content:space-between;align-items:center;gap:.75rem;padding:.7rem 0;border-top:1px solid var(--line)}.members small{display:block;color:#645a70;overflow-wrap:anywhere}.badge.you{background:#f3edf7;color:var(--accent);margin:0 0 0 .3rem}.quiet-button{background:#f3edf7;color:var(--accent);white-space:nowrap}.team{margin-top:0}
 .actors{display:grid;grid-template-columns:auto auto;justify-content:center;gap:.15rem .75rem;margin:0 0 1rem;font-size:.9rem;text-align:left}.actors dt{color:#645a70}.actors dd{margin:0;overflow-wrap:anywhere}
-.header-menus{display:flex;align-items:center;gap:.5rem}.text-size-icon{font-weight:700;line-height:1}.text-size-icon small{font-size:.75em}
+.header-menus{display:flex;flex:none;align-items:center;gap:.5rem}.text-size-icon{font-weight:700;line-height:1}.text-size-icon small{font-size:.75em}
 html[data-text=large]{font-size:125%}html[data-text=larger]{font-size:150%}
 .icon{flex:none;width:1.1em;height:1.1em}.switch-shop{display:inline-flex;align-items:center;gap:.3rem}
 main{max-width:72rem;margin:auto;padding:clamp(1rem,5vw,3rem)}
@@ -589,13 +612,35 @@ button,.button{display:inline-flex;align-items:center;justify-content:center;min
 .payment{max-width:31rem;margin:clamp(.25rem,4vh,2rem) auto}.recent{padding:clamp(1.2rem,3vw,1.75rem)}.recent ul{list-style:none;margin:0;padding:0}
 .recent li+li{border-top:1px solid var(--line)}.recent a{display:flex;align-items:center;justify-content:space-between;gap:.55rem;padding:.65rem .25rem;text-decoration:none;color:inherit}
 .recent a>span:first-child{min-width:0;overflow-wrap:anywhere}.recent .badge{flex:none}.recent a:hover strong{text-decoration:underline}.recent small{display:block;color:#645a70}.recent .badge{margin:0}
-@media(max-width:660px){.workspace{grid-template-columns:1fr}.topbar{flex-wrap:wrap}}
-.active-shop{max-width:15rem;overflow-wrap:anywhere;font-weight:650;color:#20172b}.store-name{font-size:.88rem;letter-spacing:.04em;font-weight:600;color:#645a70;margin-bottom:.7rem;overflow-wrap:anywhere}
+@media(max-width:660px){.workspace{grid-template-columns:1fr}}
+.active-shop{max-width:min(15rem,100%);overflow-wrap:anywhere;font-size:1.15rem;font-weight:700}.store-name{font-size:.88rem;letter-spacing:.04em;font-weight:600;color:#645a70;margin-bottom:.7rem;overflow-wrap:anywhere}
+@media(orientation:portrait) and (max-width:660px){
+  .topbar{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;row-gap:.3rem;padding-block:.55rem}
+  .header-row{display:contents}
+  .brand{grid-area:1/1;justify-self:start}
+  .header-menus{grid-area:1/2}
+  .account-nav,.header-account{grid-column:1/-1}
+  .account-nav{row-gap:.25rem}
+}
+@media(orientation:landscape){
+  .topbar{align-items:center}
+  .header-row{flex-wrap:nowrap;overflow-x:auto;padding:.35rem;scrollbar-width:thin}
+  .header-row>*{flex:none}
+  .account-nav{flex-wrap:nowrap;white-space:nowrap}
+  .active-shop,.header-account{max-width:none;white-space:nowrap}
+}
 .amount-field{display:flex;align-items:center;border:1px solid #a69ab2;border-radius:.8rem;padding:0 1rem;margin-bottom:1.15rem;gap:.6rem}
 .amount-field:focus-within{outline:3px solid #9f6bbe;outline-offset:2px}
 .amount-field span{font-size:.9rem;font-weight:650;color:#645a70}.amount-field input:not([type=checkbox]){border:0;margin:0;outline:0;font-size:clamp(2rem,8vw,3.35rem);font-weight:625;letter-spacing:-.05em;padding:.45rem 0;min-width:0}
 .primary{width:100%}.payment{text-align:center}.payment-qr{display:block;margin:1rem auto;width:min(100%,304px);height:auto;padding:.55rem;border:1px solid var(--line);border-radius:1rem;background:white}
-.checkout-actions{display:grid;gap:.65rem}.checkout-cash{background:#f3edf7;color:var(--accent);box-shadow:inset 0 0 0 1px var(--line)}button.checkout-cash:hover{background:#e9dff1}
+.checkout-method{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem;min-inline-size:0;margin:0;padding:0;border:0}
+.checkout-method legend{font-weight:600;margin-bottom:.5rem}
+.checkout-method input[type=radio]{position:absolute;inline-size:1px;block-size:1px;opacity:0;margin:0;padding:0}
+.checkout-method label{display:grid;place-items:center;min-height:2.85rem;margin:0;padding:.5rem;text-align:center;cursor:pointer;border:1px solid #a69ab2;border-radius:.65rem;color:var(--accent)}
+.checkout-method input:checked+label{background:#f3edf7;border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.checkout-method input:focus-visible+label{outline:3px solid #9f6bbe;outline-offset:2px}
+.checkout-method button{grid-column:1/-1;margin-top:.25rem}
+#method-paynow:checked~button .submit-cash,#method-cash:checked~button .submit-paynow{display:none}
 .badge{display:inline-block;border-radius:2rem;padding:.3rem .75rem;font-size:.78rem;font-weight:700;margin:0 0 .7rem}
 .pending{background:#fff0ce;color:#735300}.received{background:#def3e6;color:#23563a}.total{font-size:clamp(2.1rem,9vw,3.5rem);margin:0 0 .45rem;font-variant-numeric:tabular-nums}
 .total span{font-size:.45em;letter-spacing:0}.reference{color:#645a70;font-size:.85rem;margin-bottom:.55rem}.reference strong{letter-spacing:.07em;color:#20172b}

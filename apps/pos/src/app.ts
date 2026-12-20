@@ -10,7 +10,7 @@ import { parseReportQuery, reportPath } from './report';
 import { reportCsvHeader, reportCsvRow } from './report-csv';
 import type { Payment, Person, PosRepository, Shop } from './repository';
 import type { PaymentMethod } from './schema';
-import { isTextSize, textSizeFromPreference, withTextSize } from './text-size';
+import { isTextSize, textSizeFromPreference } from './text-size';
 import {
   checkoutPage,
   inviteLandingPage,
@@ -26,6 +26,7 @@ import {
   stylesheetPath,
   voidPaymentPage,
 } from './view';
+import { currentViewContext, withViewContext } from './view-context';
 
 const sessionCookie = 'pos_session';
 const attemptCookie = 'pos_login';
@@ -156,7 +157,7 @@ export function createApp(
       'Referrer-Policy': 'same-origin',
       'X-Content-Type-Options': 'nosniff',
     });
-    withTextSize(textSize, next);
+    withViewContext({ textSize }, next);
   });
   app.use((request, response, next) => {
     if (request.method === 'POST' && request.get('origin') !== origin) {
@@ -276,17 +277,17 @@ export function createApp(
 
   app.use(async (request, response, next) => {
     const session = cookie(request, sessionCookie);
-    const context = sharedShops && session ? await repository.sessionShop(session) : undefined;
-    const owner = sharedShops
-      ? context?.account_id
-      : session && (await repository.session(session));
-    if (owner) {
-      response.locals.owner = owner;
+    const context = session && (await repository.sessionShop(session));
+    if (context) {
+      response.locals.owner = context.account_id;
       response.locals.sessionToken = session;
-      if (context?.active_shop_id) {
-        response.locals.shop = await repository.shop(owner, context.active_shop_id);
+      if (sharedShops && context.active_shop_id) {
+        response.locals.shop = await repository.shop(context.account_id, context.active_shop_id);
       }
-      next();
+      withViewContext(
+        { ...currentViewContext(), account: { name: context.name, email: context.email } },
+        next
+      );
       return;
     }
     if (sharedShops && request.method === 'GET' && request.path === '/invite') {
@@ -629,6 +630,7 @@ export function createApp(
           amount: input,
           description: descriptionInput,
           error,
+          paymentMethod,
           shop,
         });
         return response.status(status).send(html);
@@ -663,8 +665,16 @@ export function createApp(
       return response.redirect(303, `/payments/${payment.reference}`);
     };
 
-  app.post('/payments', issuePayment('paynow'));
-  app.post('/payments/cash', issuePayment('cash'));
+  const issuePayNow = issuePayment('paynow');
+  const issueCash = issuePayment('cash');
+  app.post('/payments', issuePayNow);
+  app.post('/payments/cash', issueCash);
+  app.post('/payments/checkout', (request, response) => {
+    const method = formValue(request, 'payment_method');
+    if (method === 'paynow') return issuePayNow(request, response);
+    if (method === 'cash') return issueCash(request, response);
+    return requestError(response, 422, messages[requestLocale(response)].invalidPaymentMethod);
+  });
 
   async function paymentFor(request: Request, response: Response) {
     const reference = request.params.reference;

@@ -10,7 +10,10 @@ test.skipIf(!testDatabaseUrl)('shopkeeper completes a sale in a mobile browser',
   const app = await httpApp(t, repository, '/mock-google');
   const browser = await chromium.launch();
   try {
-    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    const page = await browser.newPage({
+      viewport: { width: 390, height: 844 },
+      javaScriptEnabled: false,
+    });
     const qrRequests: string[] = [];
     page.on('request', (request) => {
       if (new URL(request.url()).pathname.endsWith('/qr.png')) qrRequests.push(request.url());
@@ -87,6 +90,25 @@ test.skipIf(!testDatabaseUrl)('shopkeeper completes a sale in a mobile browser',
     assert.equal(await page.getByRole('link', { name: /Weekend order/ }).count(), 0);
 
     await page.getByLabel('Amount').fill('7.50');
+    const description = page.getByLabel('Description (optional)');
+    await description.fill('Cash order');
+    const paynow = page.getByRole('radio', { name: 'PayNow', exact: true });
+    const cash = page.getByRole('radio', { name: 'Cash', exact: true });
+    const generate = page.getByRole('button', { name: 'Generate PayNow QR' });
+    const recordCash = page.getByRole('button', { name: 'Record cash received' });
+    assert.ok(await paynow.isChecked());
+    assert.ok(await generate.isVisible());
+    assert.equal(await recordCash.count(), 0);
+    await paynow.press('ArrowRight');
+    assert.ok(await cash.isChecked());
+    assert.ok(await recordCash.isVisible());
+    assert.equal(await generate.count(), 0);
+    await cash.press('ArrowLeft');
+    assert.ok(await paynow.isChecked());
+    assert.ok(await generate.isVisible());
+    assert.equal(await page.getByLabel('Amount').inputValue(), '7.50');
+    assert.equal(await description.inputValue(), 'Cash order');
+    await page.locator('label[for=method-cash]').click();
     await page.getByRole('button', { name: 'Record cash received' }).click();
     await page.getByRole('heading', { name: 'SGD 7.50' }).waitFor();
     await page.getByText(/Cash received on/).waitFor();
