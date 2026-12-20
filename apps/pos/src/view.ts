@@ -568,6 +568,9 @@ export function paymentPage(
     who(copy.receivedBy, payment.received_by),
     who(copy.voidedBy, payment.voided_by),
   ].join('');
+  const details = `<div class="payment-meta"><p class="badge ${payment.status}">${copy[payment.status]}</p>
+<p class="reference">${copy.paymentMethod} · <strong>${copy.paymentMethods[payment.payment_method]}</strong></p>
+<p class="reference">${copy.reference} <strong>${reference}</strong></p></div>`;
   const revision = `<input type="hidden" name="revision" value="${payment.revision}">${shopField(shop)}`;
   const qrSource = qrImage ?? `/payments/${payment.reference}/qr.png?revision=${payment.revision}`;
   const receivedOn =
@@ -581,19 +584,17 @@ export function paymentPage(
     copy.payment,
     `<section class="card payment">
 <div class="store-name">${escapeHtml(payment.merchant_name)}</div>
-<p class="badge ${payment.status}">${copy[payment.status]}</p>
-<p class="reference">${copy.paymentMethod} · <strong>${copy.paymentMethods[payment.payment_method]}</strong></p>
 <h1 class="total"><span>SGD</span> ${amount}</h1>
-<p class="reference">${copy.reference} <strong>${reference}</strong></p>
 ${payment.description ? `<p class="description">${escapeHtml(payment.description)}</p>` : ''}
 ${error ? `<p class="error" role="alert">${escapeHtml(error)}</p>` : ''}
-${actors ? `<dl class="actors">${actors}</dl>` : ''}
 ${
   active
     ? `<img class="payment-qr" src="${escapeHtml(qrSource)}" alt="${escapeHtml(copy.scanQr(amount))}">
 ${payment.original_amount_cents === null ? '' : `<p class="muted">${copy.replacementQr}</p>`}
 <p class="muted">${copy.checkBank}</p>
 <form method="post" action="/payments/${reference}/receive">${revision}<button class="primary">${copy.markReceived}</button></form>
+${details}
+${actors ? `<dl class="actors">${actors}</dl>` : ''}
 <details class="payment-edit"${editAmount !== undefined ? ' open' : ''}>
 <summary>${copy.editAmount}</summary>
 <form method="post" action="/payments/${reference}/amount">${revision}
@@ -601,10 +602,14 @@ ${payment.original_amount_cents === null ? '' : `<p class="muted">${copy.replace
 <input id="edit-amount" name="amount" inputmode="decimal" maxlength="12" required value="${escapeHtml(editAmount ?? amount)}">
 <button>${copy.saveAmount}</button></form></details>
 <div class="payment-links"><a href="/">${copy.backToCheckout}</a><a href="/payments/${reference}/void">${copy.voidPayment}</a></div>`
-    : payment.status === 'pending'
-      ? `<p class="muted" role="status">${copy.inactiveNotice}</p><a class="button primary" href="/">${copy.backToCheckout}</a>`
-      : `<p class="muted">${escapeHtml(payment.status === 'voided' ? copy.voidedOn(timestamp[locale].format(payment.voided_at!)) : receivedOn(timestamp[locale].format(payment.received_at!)))}</p>
+    : `${details}
+${actors ? `<dl class="actors">${actors}</dl>` : ''}
+${
+  payment.status === 'pending'
+    ? `<p class="muted" role="status">${copy.inactiveNotice}</p><a class="button primary" href="/">${copy.backToCheckout}</a>`
+    : `<p class="muted">${escapeHtml(payment.status === 'voided' ? copy.voidedOn(timestamp[locale].format(payment.voided_at!)) : receivedOn(timestamp[locale].format(payment.received_at!)))}</p>
 <a class="button primary" href="/">${copy.newSale}</a>`
+}`
 }
 </section>`,
     true,
@@ -716,7 +721,7 @@ button,.button{display:inline-flex;align-items:center;justify-content:center;min
 .badge{display:inline-block;border-radius:2rem;padding:.3rem .75rem;font-size:.78rem;font-weight:700;margin:0 0 .7rem}
 .pending{background:#fff0ce;color:#735300}.received{background:#def3e6;color:#23563a}.total{font-size:clamp(2.1rem,9vw,3.5rem);margin:0 0 .45rem;font-variant-numeric:tabular-nums}
 .total span{font-size:.45em;letter-spacing:0}.reference{color:#645a70;font-size:.85rem;margin-bottom:.55rem}.reference strong{letter-spacing:.07em;color:#20172b}
-.description{overflow-wrap:anywhere}
+.description{overflow-wrap:anywhere;font-size:1.1rem}.payment-meta{margin:1rem 0 .5rem}.payment-meta p{margin-bottom:.4rem}
 .payment-edit{margin-top:1rem;text-align:left}.payment-edit summary{cursor:pointer;color:var(--accent)}.payment-edit form{margin-top:.75rem}
 .payment-links{display:flex;justify-content:space-between;gap:1rem;margin-top:1rem}.voided{background:#eee7f1;color:#55475c}
 .report-totals,.report-filters{display:flex;flex-wrap:wrap;gap:1rem;align-items:end}.report-totals div{flex:1 1 12rem;padding:1rem;background:#f6f3f8;border-radius:.65rem}.report-totals dd{font-size:1.5rem;font-weight:650;margin:0;font-variant-numeric:tabular-nums}

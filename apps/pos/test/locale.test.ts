@@ -167,7 +167,7 @@ test.skipIf(!testDatabaseUrl)(
     const chineseHtml = await (await app.get(path, chinese)).text();
     assert.match(
       chineseHtml,
-      /交易参考编号.*&lt;订单&gt;.*使用银行应用扫描二维码，支付 SGD 12\.50/s
+      /&lt;订单&gt;.*使用银行应用扫描二维码，支付 SGD 12\.50.*交易参考编号/s
     );
     const inlinePng = /src="data:image\/png;base64,([^"]+)"/;
     const encoded = chineseHtml.match(inlinePng)?.[1];
