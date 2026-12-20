@@ -14,6 +14,7 @@ import {
   shopsPage,
   storePage,
   stylesheet,
+  stylesheetPath,
   voidPaymentPage,
 } from './view';
 
@@ -151,6 +152,12 @@ export function createApp(
   });
   app.get('/style.css', (_request, response) => {
     response.type('css').send(stylesheet);
+  });
+  app.get(stylesheetPath, (_request, response) => {
+    response
+      .set('Cache-Control', 'public, max-age=31536000, immutable')
+      .type('css')
+      .send(stylesheet);
   });
 
   app.post('/language', (request, response) => {

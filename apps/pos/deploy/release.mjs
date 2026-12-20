@@ -54,10 +54,15 @@ switch (process.argv[2]) {
     const sharedShops = env.POS_SHARED_SHOPS || 'false';
     if (!['true', 'false'].includes(sharedShops))
       throw new Error('Set POS_SHARED_SHOPS to true or false');
+    const placement = env.POS_CONTAINER_PLACEMENT || 'current';
+    if (!['current', 'probe-apac-se', 'apac-se'].includes(placement)) {
+      throw new Error('Set POS_CONTAINER_PLACEMENT to current, probe-apac-se, or apac-se');
+    }
     config.vars = {
       POS_ORIGIN: origin,
       GOOGLE_CLIENT_ID: required('GOOGLE_CLIENT_ID'),
       POS_SHARED_SHOPS: sharedShops,
+      POS_CONTAINER_PLACEMENT: placement,
     };
     runtimeSecrets();
     required('CLOUDFLARE_API_TOKEN');
