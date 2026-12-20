@@ -724,7 +724,7 @@ button,.button{display:inline-flex;align-items:center;justify-content:center;min
 .report-table{overflow-x:auto}.report-table table{border-collapse:collapse;width:100%;text-align:left}.report-table th,.report-table td{padding:.65rem .45rem;border-bottom:1px solid var(--line);vertical-align:top}.report-table th,.report-table time,.report-money{white-space:nowrap}.report-table .description{min-width:9rem;white-space:pre-wrap}.report-table .badge{margin:0}
 .report-pagination{margin-top:1rem}.report-actions{display:flex;align-items:baseline;justify-content:space-between;gap:.75rem;flex-wrap:wrap;margin-bottom:1rem}.report-actions p{margin:0}
 button:hover,.button:hover{background:#4d2068}.quiet{background:transparent;color:var(--accent);padding:.15rem}.quiet:hover{background:#f3edf7}
-.danger{background:#962139}.danger:hover{background:#7a1a2e}.badge.inactive{background:#efe9f3;color:#645a70;margin:0 0 0 .3rem}.manage form{margin-bottom:1rem}
+.danger{background:#962139}.danger:hover{background:#7a1a2e}.badge.inactive{background:#efe9f3;color:#645a70;margin:0 0 0 .3rem}.manage form{margin-bottom:1rem}.manage button,.manage .button{white-space:normal;max-width:100%;text-align:center}
 .profile-name{font-size:1.2rem;font-weight:650;overflow-wrap:anywhere}.profile-sign-out{min-height:max(44px,2.75rem);font-size:.85rem;text-decoration:underline}
 `;
 
