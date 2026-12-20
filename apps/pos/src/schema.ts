@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import {
+  boolean,
   check,
   foreignKey,
   index,
@@ -67,6 +68,7 @@ export const stores = pgTable(
     displayName: text('display_name').notNull(),
     proxyType: text('proxy_type').notNull(),
     proxyValue: text('proxy_value').notNull(),
+    isActive: boolean('is_active').notNull().default(true),
   },
   (table) => [
     foreignKey({

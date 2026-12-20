@@ -10,7 +10,7 @@ import type { ReportQuery, ReportRow, ShopReport } from './report';
 import type { PaymentMethod } from './schema';
 
 export type Store = { display_name: string; proxy_type: ProxyType; proxy_value: string };
-export type Shop = Store & { id: string };
+export type Shop = Store & { id: string; is_active: boolean };
 export type Person = { name: string | null; email: string | null };
 export type Member = {
   id: string;
@@ -119,7 +119,7 @@ export class PosRepository {
     const { rows } = await this.db.query<Shop>(
       `WITH shop AS (
          INSERT INTO stores (display_name, proxy_type, proxy_value)
-         VALUES ($2, $3, $4) RETURNING id, display_name, proxy_type, proxy_value
+         VALUES ($2, $3, $4) RETURNING id, display_name, proxy_type, proxy_value, is_active
        ), membership AS (
          INSERT INTO shop_members (shop_id, account_id) SELECT id, $1 FROM shop
        ) SELECT * FROM shop`,
@@ -130,7 +130,7 @@ export class PosRepository {
 
   async shops(account: string) {
     const { rows } = await this.db.query<Shop>(
-      `SELECT s.id, s.display_name, s.proxy_type, s.proxy_value
+      `SELECT s.id, s.display_name, s.proxy_type, s.proxy_value, s.is_active
        FROM shop_members m JOIN stores s ON s.id = m.shop_id
        WHERE m.account_id = $1 ORDER BY s.display_name, s.id`,
       [account]
@@ -140,7 +140,7 @@ export class PosRepository {
 
   async shop(account: string, id: string) {
     const { rows } = await this.db.query<Shop>(
-      `SELECT s.id, s.display_name, s.proxy_type, s.proxy_value
+      `SELECT s.id, s.display_name, s.proxy_type, s.proxy_value, s.is_active
        FROM shop_members m JOIN stores s ON s.id = m.shop_id
        WHERE m.account_id = $1 AND m.shop_id = $2`,
       [account, id]
@@ -332,6 +332,32 @@ export class PosRepository {
       [account, id, store.display_name, store.proxy_type, store.proxy_value]
     );
     return rowCount === 1;
+  }
+
+  async setShopActive(account: string, id: string, active: boolean) {
+    const { rowCount } = await this.db.query(
+      `UPDATE stores s SET is_active = $3
+       WHERE s.id = $2 AND EXISTS (
+         SELECT 1 FROM shop_members m WHERE m.shop_id = s.id AND m.account_id = $1
+       )`,
+      [account, id, active]
+    );
+    return rowCount === 1;
+  }
+
+  /** Locks the shop row so a concurrent deactivation waits for the surrounding transaction. */
+  async shopIsActive(id: string) {
+    const { rows } = await this.db.query<{ is_active: boolean }>(
+      'SELECT is_active FROM stores WHERE id = $1 FOR SHARE',
+      [id]
+    );
+    return rows[0]?.is_active === true;
+  }
+
+  /** Deletes every payment of the shop. Callers confirm with the shopkeeper first. */
+  async resetSales(shop: string) {
+    const { rowCount } = await this.db.query('DELETE FROM payments WHERE shop_id = $1', [shop]);
+    return rowCount ?? 0;
   }
 
   async paymentShop(account: string, reference: string) {

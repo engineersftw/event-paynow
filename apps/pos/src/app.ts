@@ -21,6 +21,7 @@ import {
   profilePage,
   removeMemberPage,
   reportPage,
+  resetSalesPage,
   shopsPage,
   storePage,
   stylesheet,
@@ -83,6 +84,7 @@ function languageReturnPath(path: string) {
 
 const requestShop = (response: Response): Shop | undefined => response.locals.shop;
 class ShopChanged extends Error {}
+class ShopInactive extends ShopChanged {}
 
 function requestLocale(response: Response): Locale {
   return response.locals.locale;
@@ -343,8 +345,16 @@ export function createApp(
     });
   }
 
-  const shopError = (response: Response) =>
-    requestError(response, 409, messages[requestLocale(response)].shopChanged);
+  const shopError = (response: Response, error?: unknown) =>
+    requestError(
+      response,
+      409,
+      messages[requestLocale(response)][
+        error instanceof ShopInactive ? 'shopInactive' : 'shopChanged'
+      ]
+    );
+  const inactive = (response: Response) =>
+    sharedShops && requestShop(response)?.is_active === false;
 
   function paymentScope(response: Response) {
     const account: string = response.locals.owner;
@@ -357,7 +367,11 @@ export function createApp(
     return !sharedShops || (shop !== undefined && formValue(request, 'shop') === shop.id);
   }
 
-  async function writeInShop<T>(response: Response, write: (repo: PosRepository) => Promise<T>) {
+  async function writeInShop<T>(
+    response: Response,
+    write: (repo: PosRepository) => Promise<T>,
+    allowInactive = false
+  ) {
     const shop = requestShop(response);
     if (!sharedShops) return write(repository);
     if (!shop) throw new ShopChanged();
@@ -365,6 +379,7 @@ export function createApp(
       if (!(await repo.lockActiveShop(response.locals.sessionToken, shop.id))) {
         throw new ShopChanged();
       }
+      if (!allowInactive && !(await repo.shopIsActive(shop.id))) throw new ShopInactive();
       return write(repo);
     });
   }
@@ -441,8 +456,10 @@ export function createApp(
       if (!matchesShop(request, response)) return shopError(response);
       const shop = requestShop(response)!;
       const token = randomToken();
-      const created = await writeInShop(response, (repo) =>
-        repo.createInvitation(response.locals.owner, shop.id, token)
+      const created = await writeInShop(
+        response,
+        (repo) => repo.createInvitation(response.locals.owner, shop.id, token),
+        true
       );
       if (!created) return shopError(response);
       return response.status(201).send(
@@ -468,13 +485,47 @@ export function createApp(
       const shop = requestShop(response)!;
       const target = request.params.account;
       if (!uuidPattern.test(target)) return response.redirect(303, '/store');
-      const result = await writeInShop(response, (repo) =>
-        repo.removeMember(response.locals.owner, shop.id, target)
+      const result = await writeInShop(
+        response,
+        (repo) => repo.removeMember(response.locals.owner, shop.id, target),
+        true
       );
       if (result === 'last') {
         return requestError(response, 409, messages[requestLocale(response)].lastShopkeeper);
       }
       return response.redirect(303, target === response.locals.owner ? '/' : '/store');
+    });
+    app.post('/store/status', async (request, response) => {
+      if (!matchesShop(request, response)) return shopError(response);
+      const shop = requestShop(response)!;
+      const active = formValue(request, 'active') === 'yes';
+      await writeInShop(
+        response,
+        async (repo) => {
+          if (!(await repo.setShopActive(response.locals.owner, shop.id, active))) {
+            throw new ShopChanged();
+          }
+        },
+        true
+      );
+      return response.redirect(303, '/store');
+    });
+    app.get('/store/reset', (_request, response) => {
+      const shop = requestShop(response);
+      if (!shop) return response.redirect(303, '/store');
+      return response.send(resetSalesPage(requestLocale(response), shop));
+    });
+    app.post('/store/reset', async (request, response) => {
+      if (!matchesShop(request, response)) return shopError(response);
+      const shop = requestShop(response)!;
+      const locale = requestLocale(response);
+      if (formValue(request, 'confirm').trim() !== shop.display_name) {
+        return response
+          .status(422)
+          .send(resetSalesPage(locale, shop, messages[locale].resetMismatch));
+      }
+      await writeInShop(response, (repo) => repo.resetSales(shop.id), true);
+      return response.redirect(303, '/store');
     });
     app.get('/invite', async (request, response) => {
       const token = cookie(request, inviteCookie);
@@ -612,9 +663,13 @@ export function createApp(
             throw new ShopChanged();
         });
       } else if (shop) {
-        await writeInShop(response, async (repo) => {
-          if (!(await repo.saveShop(account, shop.id, saved))) throw new ShopChanged();
-        });
+        await writeInShop(
+          response,
+          async (repo) => {
+            if (!(await repo.saveShop(account, shop.id, saved))) throw new ShopChanged();
+          },
+          true
+        );
       } else {
         await repository.saveStore(account, saved);
       }
@@ -634,6 +689,7 @@ export function createApp(
         return response.redirect(303, '/');
       }
       if (!matchesShop(request, response)) return shopError(response);
+      if (inactive(response)) return shopError(response, new ShopInactive());
       const store = shop ?? (await repository.store(response.locals.owner));
       if (!store) return response.redirect(303, '/store');
       const input = formValue(request, 'amount');
@@ -667,7 +723,7 @@ export function createApp(
           repo.issue(paymentScope(response), submission, amount, description, paymentMethod)
         );
       } catch (error) {
-        if (error instanceof ShopChanged) return shopError(response);
+        if (error instanceof ShopChanged) return shopError(response, error);
         return redisplay(503, copy.saleSaveFailed);
       }
       if (!payment) return response.redirect(303, '/store');
@@ -772,6 +828,7 @@ export function createApp(
 
   app.post('/payments/:reference/amount', async (request, response) => {
     if (!matchesShop(request, response)) return shopError(response);
+    if (inactive(response)) return shopError(response, new ShopInactive());
     const payment = await paymentFor(request, response);
     if (!payment) return notFound(response);
     if (
@@ -797,7 +854,7 @@ export function createApp(
       if (updated) return response.redirect(303, path);
       return conflict(response, await paymentFor(request, response));
     } catch (error) {
-      if (error instanceof ShopChanged) return shopError(response);
+      if (error instanceof ShopChanged) return shopError(response, error);
       return updateUnavailable(response, payment.reference);
     }
   });
@@ -812,6 +869,7 @@ export function createApp(
   function finalizePayment(status: 'received' | 'voided', method: 'receive' | 'voidPayment') {
     return async (request: Request, response: Response) => {
       if (!matchesShop(request, response)) return shopError(response);
+      if (inactive(response)) return shopError(response, new ShopInactive());
       const payment = await paymentFor(request, response);
       if (!payment) return notFound(response);
       if (payment.payment_method === 'cash') return conflict(response, payment);
@@ -832,7 +890,7 @@ export function createApp(
         if (current?.status === status) return response.redirect(303, path);
         return conflict(response, current);
       } catch (error) {
-        if (error instanceof ShopChanged) return shopError(response);
+        if (error instanceof ShopChanged) return shopError(response, error);
         return updateUnavailable(response, payment.reference);
       }
     };
@@ -843,7 +901,7 @@ export function createApp(
 
   app.use((error: unknown, _request: Request, response: Response, _next: express.NextFunction) => {
     if (error instanceof ShopChanged) {
-      shopError(response);
+      shopError(response, error);
       return;
     }
     const copy = messages[requestLocale(response)];

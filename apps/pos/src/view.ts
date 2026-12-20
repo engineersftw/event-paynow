@@ -118,7 +118,11 @@ ${
 <div class="header-menus">${
     signedIn && shops
       ? `<details class="shop-menu" name="header-options"><summary aria-label="${copy.switchShop}">${swapIcon}<span class="shop-tooltip" aria-hidden="true">${copy.switchShop}</span></summary>
-<div class="shop-options">${shopChoices(shops, shop?.id ?? activeShopId)}<a class="all-shops" href="/shops">${copy.allShops}</a></div></details>`
+<div class="shop-options">${shopChoices(
+          shops.filter((choice) => choice.is_active !== false),
+          shop?.id ?? activeShopId,
+          copy.inactiveBadge
+        )}<a class="all-shops" href="/shops">${copy.allShops}</a></div></details>`
       : ''
   }
 <details class="text-size-menu" name="header-options"><summary aria-label="${copy.textSize}: ${sizeLabels[textSize]}"><span class="text-size-icon" aria-hidden="true">A<small>A</small></span></summary>
@@ -174,27 +178,25 @@ function shopField(shop?: Shop) {
   return shop ? `<input type="hidden" name="shop" value="${escapeHtml(shop.id)}">` : '';
 }
 
+type ShopChoice = Pick<Shop, 'id' | 'display_name'> & { is_active?: boolean };
+
 function shopChoices(
-  shops: Pick<Shop, 'id' | 'display_name'>[],
+  shops: ShopChoice[],
   activeShopId: string | undefined,
+  inactiveLabel: string,
   returnTo?: string
 ) {
   return shops
     .map(
       (shop) => `<form method="post" action="/shops/select">
 ${returnTo ? `<input type="hidden" name="returnTo" value="${escapeHtml(returnTo)}">` : ''}
-<button class="shop-choice" name="shop" value="${escapeHtml(shop.id)}"${shop.id === activeShopId ? ' aria-current="true"' : ''}>${escapeHtml(shop.display_name)}</button>
+<button class="shop-choice" name="shop" value="${escapeHtml(shop.id)}"${shop.id === activeShopId ? ' aria-current="true"' : ''}>${escapeHtml(shop.display_name)}${shop.is_active === false ? ` <span class="badge inactive">${inactiveLabel}</span>` : ''}</button>
 </form>`
     )
     .join('');
 }
 
-export function shopsPage(
-  locale: Locale,
-  shops: Pick<Shop, 'id' | 'display_name'>[],
-  returnTo = '/',
-  activeShop?: Shop
-) {
+export function shopsPage(locale: Locale, shops: ShopChoice[], returnTo = '/', activeShop?: Shop) {
   const copy = messages[locale];
   const paymentLink = returnTo !== '/';
   const heading = paymentLink ? copy.switchShop : copy.chooseShop;
@@ -202,7 +204,7 @@ export function shopsPage(
     locale,
     heading,
     `<section class="card single"><h1>${heading}</h1>
-<div class="shop-list">${shopChoices(shops, activeShop?.id, returnTo)}</div><a class="button" href="/shops/new">${copy.createShop}</a></section>`,
+<div class="shop-list">${shopChoices(shops, activeShop?.id, copy.inactiveBadge, returnTo)}</div><a class="button" href="/shops/new">${copy.createShop}</a></section>`,
     true,
     returnTo === '/' ? '/shops' : returnTo,
     activeShop
@@ -237,7 +239,35 @@ function teamSection(
     .join('');
   return `<section class="card single team"><h2>${copy.shopkeepers}</h2>
 <ul class="members">${rows}</ul>${team.members.length < 2 ? `<p class="muted">${copy.lastShopkeeper}</p>` : ''}
-${inviteSection(locale, shop, team.link)}</section>`;
+${inviteSection(locale, shop, team.link)}</section>${manageSection(locale, shop)}`;
+}
+
+function manageSection(locale: Locale, shop: Shop) {
+  const copy = messages[locale];
+  const toggle = shop.is_active
+    ? `<p class="muted">${copy.deactivateHelp}</p><form method="post" action="/store/status">${shopField(shop)}<input type="hidden" name="active" value="no"><button class="quiet-button">${copy.deactivateShop}</button></form>`
+    : `<p class="muted">${copy.reactivateHelp}</p><form method="post" action="/store/status">${shopField(shop)}<input type="hidden" name="active" value="yes"><button>${copy.reactivateShop}</button></form>`;
+  return `<section class="card single manage"><h2>${copy.manageShop}</h2>${toggle}
+<h2>${copy.resetSales}</h2><p class="muted">${copy.resetHelp}</p><a class="button danger" href="/store/reset">${copy.resetSales}</a></section>`;
+}
+
+export function resetSalesPage(locale: Locale, shop: Shop, error?: string) {
+  const copy = messages[locale];
+  return page(
+    locale,
+    copy.resetSales,
+    `<section class="card single"><h1>${copy.resetSales}</h1>
+<p>${escapeHtml(copy.resetWarning(shop.display_name))}</p>
+${error ? `<p role="alert" class="error">${escapeHtml(error)}</p>` : ''}
+<form method="post" action="/store/reset">${shopField(shop)}
+<label for="confirm-name">${escapeHtml(copy.resetConfirmLabel(shop.display_name))}</label>
+<input id="confirm-name" name="confirm" autocomplete="off" required>
+<button class="danger">${copy.resetButton}</button></form>
+<p><a href="/store">${copy.cancel}</a></p></section>`,
+    true,
+    '/store',
+    shop
+  );
 }
 
 export function removeMemberPage(locale: Locale, shop: Shop, member: Member, you: boolean) {
@@ -387,7 +417,10 @@ export function checkoutPage(
 <div class="store-name">${escapeHtml(store.display_name)}</div>
 <h1>${copy.newSale}</h1>
 ${error ? `<p class="error" role="alert">${escapeHtml(error)}</p>` : ''}
-<form method="post" action="/payments/checkout">
+${
+  shop?.is_active === false
+    ? `<p class="muted" role="status">${copy.inactiveNotice}</p><p><a class="button" href="/store">${copy.storeSettings}</a></p></section>${payments ? recentPayments(locale, payments) : ''}</div>`
+    : `<form method="post" action="/payments/checkout">
 ${shopField(shop)}
 <input type="hidden" name="submission" value="${escapeHtml(submission)}">
 <label for="amount">${copy.amount}</label>
@@ -403,7 +436,8 @@ ${shopField(shop)}
 <label for="method-cash">${copy.paymentMethods.cash}</label>
 <button class="primary"><span class="submit-paynow">${copy.generate}</span><span class="submit-cash">${copy.recordCash}</span></button>
 </fieldset>
-</form></section>${payments ? recentPayments(locale, payments) : ''}</div>`,
+</form></section>${payments ? recentPayments(locale, payments) : ''}</div>`
+}`,
     true,
     '/',
     shop
@@ -519,7 +553,8 @@ export function paymentPage(
   } = {}
 ) {
   const copy = messages[locale];
-  const active = payment.payment_method === 'paynow' && payment.status === 'pending';
+  const frozen = shop?.is_active === false;
+  const active = payment.payment_method === 'paynow' && payment.status === 'pending' && !frozen;
   const reference = escapeHtml(payment.reference);
   const amount = formatCents(payment.amount_cents);
   const who = (label: string, id: string | null) => {
@@ -566,7 +601,9 @@ ${payment.original_amount_cents === null ? '' : `<p class="muted">${copy.replace
 <input id="edit-amount" name="amount" inputmode="decimal" maxlength="12" required value="${escapeHtml(editAmount ?? amount)}">
 <button>${copy.saveAmount}</button></form></details>
 <div class="payment-links"><a href="/">${copy.backToCheckout}</a><a href="/payments/${reference}/void">${copy.voidPayment}</a></div>`
-    : `<p class="muted">${escapeHtml(payment.status === 'voided' ? copy.voidedOn(timestamp[locale].format(payment.voided_at!)) : receivedOn(timestamp[locale].format(payment.received_at!)))}</p>
+    : payment.status === 'pending'
+      ? `<p class="muted" role="status">${copy.inactiveNotice}</p><a class="button primary" href="/">${copy.backToCheckout}</a>`
+      : `<p class="muted">${escapeHtml(payment.status === 'voided' ? copy.voidedOn(timestamp[locale].format(payment.voided_at!)) : receivedOn(timestamp[locale].format(payment.received_at!)))}</p>
 <a class="button primary" href="/">${copy.newSale}</a>`
 }
 </section>`,
@@ -687,6 +724,7 @@ button,.button{display:inline-flex;align-items:center;justify-content:center;min
 .report-table{overflow-x:auto}.report-table table{border-collapse:collapse;width:100%;text-align:left}.report-table th,.report-table td{padding:.65rem .45rem;border-bottom:1px solid var(--line);vertical-align:top}.report-table th,.report-table time,.report-money{white-space:nowrap}.report-table .description{min-width:9rem;white-space:pre-wrap}.report-table .badge{margin:0}
 .report-pagination{margin-top:1rem}.report-actions{display:flex;align-items:baseline;justify-content:space-between;gap:.75rem;flex-wrap:wrap;margin-bottom:1rem}.report-actions p{margin:0}
 button:hover,.button:hover{background:#4d2068}.quiet{background:transparent;color:var(--accent);padding:.15rem}.quiet:hover{background:#f3edf7}
+.danger{background:#962139}.danger:hover{background:#7a1a2e}.badge.inactive{background:#efe9f3;color:#645a70;margin:0 0 0 .3rem}.manage form{margin-bottom:1rem}
 .profile-name{font-size:1.2rem;font-weight:650;overflow-wrap:anywhere}.profile-sign-out{min-height:max(44px,2.75rem);font-size:.85rem;text-decoration:underline}
 `;
 
