@@ -2,6 +2,8 @@
 
 The POS runs as a standalone Node.js 22+ web app with PostgreSQL and Google sign-in.
 
+Open the POS home page to see how counter checkout works, then choose **Continue with Google**. Returning shopkeepers go straight to checkout, shop selection or store setup, depending on their account.
+
 Select **English** or **简体中文** in the header before or after signing in. English is the default. The POS remembers your choice in the same browser across visits and sign-in sessions.
 
 ## Manage payments at the counter
@@ -118,7 +120,7 @@ pnpm --filter paynow-pos build
 pnpm --filter paynow-pos pm deploy --prod /path/to/paynow-pos-release
 ```
 
-Use the pnpm version pinned in the root package manifest. The deploy command creates a standalone directory with `dist/`, `migrations/`, the POS manifest and production dependencies, including the compiled PayNow QR package. Copy that entire directory to the Node host. From inside it, with the environment set, run:
+Use the pnpm version pinned in the root package manifest. The deploy command creates a standalone directory with `dist/`, `migrations/`, `public/`, the POS manifest and production dependencies, including the compiled PayNow QR package. Copy that entire directory to the Node host. The logo, favicon and social preview image ship in `public/`. From inside the release directory, with the environment set, run:
 
 ```sh
 node dist/migrate.js
@@ -128,6 +130,8 @@ node dist/server.js
 Configure your host to run the migration command as a release step before starting the new version. An existing database that applied `001_initial.sql` is checked against that baseline and recorded in Drizzle's history. Its original history and data are retained. To roll back the server, keep the current migration command for any database already adopted by Drizzle. Use `GET /healthz` as the HTTP health check. It checks that the server responds. The checkout smoke test below verifies database access and Google sign-in.
 
 ## 5. Verify before using the POS at the counter
+
+Share the home URL configured by `POS_ORIGIN`. In a signed-out request to `/`, check that the canonical link and `og:url` point to that home URL and `og:image` points to a public JPEG on the same origin under `/assets/`. The image URL includes a version so it can change when the artwork changes.
 
 1. Open the public HTTPS URL and sign in with the Google account for a test store.
 2. Save the test store's PayNow destination and generate a QR for a small SGD amount.

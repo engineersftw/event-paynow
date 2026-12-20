@@ -24,6 +24,28 @@ const english = {
   signIn: 'Sign in',
   signInHeading: 'Sign in to PayNow POS',
   googleSignIn: 'Continue with Google',
+  landing: {
+    title: 'Accept PayNow at your counter',
+    description:
+      'Create a PayNow QR for each sale and keep track of the payments your shop receives.',
+    howItWorks: 'How it works',
+    steps: [
+      {
+        title: 'Enter the sale amount',
+        body: 'Set up your shop’s PayNow destination, then enter the amount in SGD.',
+      },
+      {
+        title: 'Show the PayNow QR',
+        body: 'Your customer scans the fixed-amount QR with their banking app and pays.',
+      },
+      {
+        title: 'Mark the payment as received',
+        body: 'Check the credit in your banking app, then record receipt in the POS.',
+      },
+    ],
+    reporting: 'Review transactions and download CSV reports for each shop.',
+    previewAlt: 'PayNow POS wordmark beside a plum scan-and-check icon',
+  },
   signInFailed: 'Sign-in failed',
   returnToSignIn: 'Return to sign in',
   signOut: 'Sign out',
@@ -144,6 +166,27 @@ export const messages: Record<Locale, typeof english> = {
     signIn: '登录',
     signInHeading: '登录 PayNow POS',
     googleSignIn: '使用 Google 账号登录',
+    landing: {
+      title: '在柜台使用 PayNow 收款',
+      description: '为每笔交易生成 PayNow 二维码，轻松记录店铺收款。',
+      howItWorks: '收款步骤',
+      steps: [
+        {
+          title: '输入交易金额',
+          body: '设置店铺的 PayNow 收款账户，然后输入新加坡元金额。',
+        },
+        {
+          title: '出示 PayNow 二维码',
+          body: '顾客使用银行应用扫描固定金额的二维码并付款。',
+        },
+        {
+          title: '标记为已收款',
+          body: '先在银行应用中确认款项到账，再在收银系统中记录收款。',
+        },
+      ],
+      reporting: '查看各店铺的交易，并下载 CSV 报表。',
+      previewAlt: 'PayNow POS 字标，旁边是带有对勾的紫色扫码图标',
+    },
     signInFailed: '登录失败',
     returnToSignIn: '返回登录页',
     signOut: '退出登录',
