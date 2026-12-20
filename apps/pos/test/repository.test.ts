@@ -42,6 +42,46 @@ test.skipIf(!testDatabaseUrl)(
 );
 
 test.skipIf(!testDatabaseUrl)(
+  'creates Cash as received and keeps one sale for repeated or competing submissions',
+  async (t) => {
+    const pool = await testDatabase(t);
+    const repo = new PosRepository(pool);
+    const account = await repo.account('issuer', 'cashier');
+    const shop = await repo.createShop(account, {
+      display_name: 'Cash counter',
+      proxy_type: 'mobile',
+      proxy_value: '+6591234567',
+    });
+    const scope = { shopId: shop.id, account };
+    const submission = randomUUID();
+    const [first, second] = await Promise.all([
+      repo.issue(scope, submission, 1250, 'Counter sale', 'cash'),
+      repo.issue(scope, submission, 1250, 'Counter sale', 'cash'),
+    ]);
+    assert.ok(first);
+    assert.deepEqual(second, first);
+    assert.equal(first.payment_method, 'cash');
+    assert.equal(first.status, 'received');
+    assert.equal(first.payload, null);
+    assert.equal(first.amount_cents, 1250);
+    assert.equal(first.description, 'Counter sale');
+    assert.equal(first.created_by, account);
+    assert.equal(first.received_by, account);
+    assert.deepEqual(first.created_at, first.received_at);
+    assert.deepEqual(await repo.issue(scope, submission, 1250, 'Counter sale'), first);
+
+    const contested = randomUUID();
+    const [cash, paynow] = await Promise.all([
+      repo.issue(scope, contested, 750, null, 'cash'),
+      repo.issue(scope, contested, 750),
+    ]);
+    assert.ok(cash);
+    assert.deepEqual(cash, paynow);
+    assert.equal((await repo.recent(scope)).length, 2);
+  }
+);
+
+test.skipIf(!testDatabaseUrl)(
   'creates independent shops and scopes shop lookup to members',
   async (t) => {
     const pool = await testDatabase(t);

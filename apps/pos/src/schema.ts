@@ -109,6 +109,8 @@ export const shopInvitations = pgTable('shop_invitations', {
   redeemedBy: uuid('redeemed_by').references(() => accounts.id),
 });
 
+export type PaymentMethod = 'paynow' | 'cash';
+
 export const payments = pgTable(
   'payments',
   {
@@ -123,7 +125,7 @@ export const payments = pgTable(
     merchantName: text('merchant_name').notNull(),
     proxyType: text('proxy_type').notNull(),
     proxyValue: text('proxy_value').notNull(),
-    payload: text('payload').notNull(),
+    payload: text('payload'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     status: text('status').notNull().default('pending'),
     receivedAt: timestamp('received_at', { withTimezone: true }),
@@ -131,6 +133,7 @@ export const payments = pgTable(
     voidedAt: timestamp('voided_at', { withTimezone: true }),
     createdBy: uuid('created_by'),
     voidedBy: uuid('voided_by'),
+    paymentMethod: text('payment_method').$type<PaymentMethod>().notNull().default('paynow'),
   },
   (table) => [
     foreignKey({
@@ -179,6 +182,14 @@ export const payments = pgTable(
     check('payments_description_check', sql`length(${table.description}) BETWEEN 1 AND 120`),
     check('payments_revision_check', sql`${table.revision} >= 0`),
     check('payments_proxy_type_check', sql`${table.proxyType} IN ('mobile', 'uen')`),
+    check(
+      'payments_method_check',
+      sql`(${table.paymentMethod} = 'paynow' AND ${table.payload} IS NOT NULL)
+        OR (${table.paymentMethod} = 'cash' AND ${table.payload} IS NULL
+          AND ${table.status} = 'received'
+          AND ${table.createdBy} IS NOT NULL AND ${table.createdBy} = ${table.receivedBy}
+          AND ${table.createdAt} = ${table.receivedAt})`
+    ),
     check(
       'payments_check',
       sql`(${table.status} = 'pending' AND ${table.receivedAt} IS NULL

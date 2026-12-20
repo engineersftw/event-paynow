@@ -10,7 +10,10 @@ Use the **A** button in the header, before or after signing in, to make all text
 
 ## Manage payments at the counter
 
-- Add an optional description of up to 120 characters when you generate a QR. Shopkeepers can see it in Recent payments, payment details and Reports, including their CSV downloads.
+- Set up the shop's PayNow destination before using checkout, including Cash sales.
+- For PayNow, enter the sale amount and choose **Generate PayNow QR**. Verify the credit in your banking app before selecting **Mark as received**.
+- For physical cash, enter the sale amount and choose **Record cash received** after taking the money. The POS saves the sale as received immediately and displays a Cash confirmation.
+- Add an optional description of up to 120 characters to either type of sale. Shopkeepers can see it in Recent payments, payment details and Reports, including their CSV downloads.
 - Open a pending payment and select **Edit amount** to correct it. Use the replacement QR and confirm the credited amount in your banking app before marking the payment as received.
 - Open a pending payment and select **Void payment**, then **Confirm void**. It disappears from Recent payments and the POS retires its QR. You can still open the voided record from its original link. A copied QR cannot be revoked by the POS, and voiding cannot reverse a transfer.
 - Received payments remain in Recent payments and are closed to amount edits and voiding.
@@ -31,9 +34,9 @@ The payment page shows **Created by**, **Received by** and **Voided by** to the 
 
 With shared shops enabled, select **Reports** for the active shop. The report opens on today's transactions in Singapore time. Set **From** and **To** to include the first and last billing dates, and use **Status** to show pending, confirmed or voided transactions. Choose a sortable column heading to change the order. The table starts with 100 rows per page and also offers 25, 50 and 250.
 
-**Total billed** sums the current amounts of pending and received transactions. **Total confirmed** sums received transactions by their original billing date. A payment billed on Monday and confirmed on Tuesday adds to Monday's confirmed total. Status changes and amount edits can update historical totals. Both totals cover the selected dates regardless of the table status filter or page.
+**Total billed** sums the current amounts of pending and received transactions. **Total confirmed** sums received transactions by their original billing date. Cash sales count toward both totals when recorded. A PayNow payment billed on Monday and confirmed on Tuesday adds to Monday's confirmed total. Status changes and amount edits can update historical totals. Both totals cover the selected dates regardless of the table status filter or page.
 
-Select **Download CSV** to export all matching transactions in the current sort order. The CSV includes the reference, description, SGD amount, status and billed and confirmation timestamps in Singapore time, then `created_by`, `confirmed_by` and `voided_by`. Those three columns hold the Google name only ("Shopkeeper" when a person has no stored name), never the email, because the file can leave the app.
+Select **Download CSV** to export all matching transactions in the current sort order. The CSV includes the reference, description, SGD amount, status and billed and confirmation timestamps in Singapore time, then `created_by`, `confirmed_by` and `voided_by`. Those three columns hold the Google name only ("Shopkeeper" when a person has no stored name), never the email, because the file can leave the app. The final column, `payment_method`, contains `paynow` or `cash`.
 
 ## Local environment
 

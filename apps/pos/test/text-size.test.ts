@@ -91,7 +91,7 @@ test.skipIf(!testDatabaseUrl)(
       await page.getByRole('checkbox').check();
       await page.getByRole('button', { name: 'Save store' }).click();
       await page.getByLabel('Amount', { exact: true }).fill('12.50');
-      await page.getByRole('button', { name: 'Generate QR' }).click();
+      await page.getByRole('button', { name: 'Generate PayNow QR' }).click();
       await page.getByRole('heading', { name: 'SGD 12.50' }).waitFor();
       const payment = page.url();
       const shop = (
