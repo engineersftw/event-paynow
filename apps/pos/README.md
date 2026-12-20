@@ -7,7 +7,7 @@ The POS runs as a standalone Node.js 22+ web app with PostgreSQL and Google sign
 
 Open the POS home page to see how counter checkout works, then choose **Continue with Google**. Returning shopkeepers go straight to checkout, shop selection or store setup, depending on their account.
 
-Your Google display name appears in the header next to **Sign out**. With an active shared shop, select its name to return to checkout. On a narrow landscape screen, scroll the header horizontally to reach the remaining links.
+Select the **Profile** icon in the header to see your Google display name or sign out. With an active shared shop, select its name to return to checkout. On a narrow landscape screen, scroll the header horizontally to reach the remaining links.
 
 Select **English** or **简体中文** in the header before or after signing in. English is the default. The POS remembers your choice in the same browser across visits and sign-in sessions.
 
@@ -25,7 +25,7 @@ Use the **A** button in the header, before or after signing in, to make all text
 
 ## Operating multiple shops
 
-When shared shops are enabled, use **Switch shop** next to the shop name in the header to switch shops or create another one. Each shop has its own PayNow destination and recent payments. The selection lasts for the current sign-in session. A tab left open on the previous shop will ask you to reopen checkout before submitting a payment or settings change.
+When shared shops are enabled, open the **Switch shop** icon in the header and select a shop to go straight to its checkout. The menu marks your active shop. Choose **All shops** at the bottom to open the full shop list or create another shop. Each shop has its own PayNow destination and recent payments. The selection lasts for the current sign-in session. A tab left open on the previous shop will ask you to reopen checkout before submitting a payment or settings change.
 
 To share the selected shop, open **Store settings**, choose **Create invite link** under **Invite a shopkeeper**, and send the link privately. The first recipient to sign in with Google and accept within 24 hours joins the shop. Members can see the shop's payments, change payment and shop settings, and invite others. The recipient can switch between this shop and their other shops from the header.
 

@@ -18,6 +18,7 @@ import {
   landingPage,
   page,
   paymentPage,
+  profilePage,
   removeMemberPage,
   reportPage,
   shopsPage,
@@ -73,7 +74,7 @@ function languageReturnPath(path: string) {
     }
   }
   if (
-    ['/store', '/shops', '/shops/new', '/invite', '/shop/invite'].includes(path) ||
+    ['/profile', '/store', '/shops', '/shops/new', '/invite', '/shop/invite'].includes(path) ||
     /^\/payments\/[A-Z2-7]{10}(?:\/void)?$/.test(path)
   )
     return path;
@@ -281,11 +282,22 @@ export function createApp(
     if (context) {
       response.locals.owner = context.account_id;
       response.locals.sessionToken = session;
-      if (sharedShops && context.active_shop_id) {
-        response.locals.shop = await repository.shop(context.account_id, context.active_shop_id);
+      const download = /^\/(?:reports\.csv|payments\/[^/]+\/qr\.png)\/?$/i.test(request.path);
+      const shops =
+        sharedShops && !download ? await repository.shops(context.account_id) : undefined;
+      const activeShopId = context.active_shop_id;
+      if (sharedShops && activeShopId) {
+        response.locals.shop = shops
+          ? shops.find((shop) => shop.id === activeShopId)
+          : await repository.shop(context.account_id, activeShopId);
       }
       withViewContext(
-        { ...currentViewContext(), account: { name: context.name, email: context.email } },
+        {
+          ...currentViewContext(),
+          account: { name: context.name, email: context.email },
+          shops,
+          activeShopId: requestShop(response)?.id,
+        },
         next
       );
       return;
@@ -311,6 +323,10 @@ export function createApp(
           `<section class="card single"><h1>${copy.signInHeading}</h1><a class="button" href="/auth/google">${copy.googleSignIn}</a></section>`
         )
       );
+  });
+
+  app.get('/profile', (_request, response) => {
+    response.send(profilePage(requestLocale(response), requestShop(response)));
   });
 
   async function showPayment(
@@ -479,11 +495,11 @@ export function createApp(
       return response.redirect(303, '/');
     });
 
-    app.get('/shops', async (_request, response) =>
+    app.get('/shops', (_request, response) =>
       response.send(
         shopsPage(
           requestLocale(response),
-          await repository.shops(response.locals.owner),
+          currentViewContext().shops ?? [],
           '/',
           requestShop(response)
         )
@@ -509,7 +525,7 @@ export function createApp(
     const account: string = response.locals.owner;
     let shop = requestShop(response);
     if (sharedShops && !shop) {
-      const shops = await repository.shops(account);
+      const shops = currentViewContext().shops ?? [];
       if (shops.length === 0) return response.redirect(303, '/shops/new');
       if (shops.length > 1) return response.send(shopsPage(requestLocale(response), shops));
       const token: string = response.locals.sessionToken;

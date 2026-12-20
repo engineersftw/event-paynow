@@ -48,7 +48,11 @@ test.skipIf(!testDatabaseUrl)(
     assert.equal(sale.status, 303);
     const path = sale.headers.get('location')!;
     assert.equal((await app.post('/payments', northForm, fresh)).headers.get('location'), path);
-    assert.equal((await app.post('/shops/select', { shop: south.id }, fresh)).status, 303);
+    const quickSelection = await app.post('/shops/select', { shop: south.id }, fresh);
+    assert.equal(quickSelection.status, 303);
+    assert.equal(quickSelection.headers.get('location'), '/');
+    const selectedHeader = (await (await app.get('/', fresh)).text()).split('</header>')[0];
+    assert.ok(selectedHeader?.includes(`value="${south.id}" aria-current="true">South counter`));
     assert.equal((await app.post('/payments', northForm, fresh)).status, 409);
     assert.equal((await app.post('/store', { ...store, shop: north.id }, fresh)).status, 409);
     assert.equal(
@@ -79,7 +83,18 @@ test.skipIf(!testDatabaseUrl)(
     assert.equal((await app.post('/shops/select', { shop: north.id }, outsider)).status, 404);
     assert.equal((await app.get(path, outsider)).status, 404);
     assert.equal((await app.get(`${path}/qr.png`, outsider)).status, 404);
-    assert.doesNotMatch(await (await app.get('/shops', outsider)).text(), /North|South/);
+    const emptyPicker = await (await app.get('/shops', outsider)).text();
+    assert.doesNotMatch(emptyPicker, /North|South|name="shop"/);
+    assert.match(emptyPicker, /<a class="all-shops" href="\/shops">All shops<\/a>/);
+    const outsiderAccount = await repo.account(issuer, 'outsider');
+    await pool.query('INSERT INTO shop_members VALUES ($1, $2)', [north.id, outsiderAccount]);
+    assert.match(await (await app.get('/profile', outsider)).text(), /North counter/);
+    await pool.query('DELETE FROM shop_members WHERE shop_id = $1 AND account_id = $2', [
+      north.id,
+      outsiderAccount,
+    ]);
+    assert.equal((await app.post('/shops/select', { shop: north.id }, outsider)).status, 404);
+    assert.doesNotMatch(await (await app.get('/profile', outsider)).text(), /North counter/);
     assert.equal(
       (await app.post('/shops/select', { shop: north.id, returnTo: path }, fresh)).headers.get(
         'location'
@@ -115,7 +130,8 @@ test.skipIf(!testDatabaseUrl)(
         await page.getByLabel('PayNow 企业注册编号（UEN）或新加坡手机号码').fill('91234567');
         await page.getByRole('checkbox').check();
         await page.getByRole('button', { name: '保存店铺设置' }).click();
-        await page.getByRole('link', { name: '切换店铺' }).click();
+        await page.locator('.shop-menu summary[aria-label="切换店铺"]').click();
+        await page.getByRole('link', { name: '所有店铺' }).click();
         if (name === 'North counter') await page.getByRole('link', { name: '创建店铺' }).click();
       }
       await page.getByRole('button', { name: 'North counter' }).click();
@@ -214,7 +230,7 @@ test.skipIf(!testDatabaseUrl)(
     assert.match(html, /<summary[^>]*>.*<span>EN<\/span>/s);
     assert.doesNotMatch(html, /href="\/shop\/invite"/);
     assert.match(html, /<a href="\/" class="active-shop"[^>]*>North counter<\/a>/);
-    assert.match(html, /class="switch-shop" href="\/shops"/);
+    assert.match(html, /<summary aria-label="Switch shop">/);
 
     const browser = await chromium.launch();
     try {
@@ -227,14 +243,15 @@ test.skipIf(!testDatabaseUrl)(
         await page.getByLabel('PayNow UEN or Singapore mobile number').fill('91234567');
         await page.getByRole('checkbox').check();
         await page.getByRole('button', { name: 'Save store' }).click();
-        await page.getByRole('link', { name: 'Switch shop' }).click();
+        await page.locator('.shop-menu summary[aria-label="Switch shop"]').click();
+        await page.getByRole('link', { name: 'All shops' }).click();
         if (name === 'North counter')
           await page.getByRole('link', { name: 'Create a shop' }).click();
       }
       const header = await page.locator('header').boundingBox();
       assert.ok(header && header.height < 170, `header is ${header?.height}px tall`);
       assert.ok(await page.evaluate(() => document.body.scrollWidth <= window.innerWidth));
-      const buttons = await page.locator('.shop-choice').all();
+      const buttons = await page.locator('.shop-list .shop-choice').all();
       assert.equal(buttons.length, 2);
       const boxes = await Promise.all(buttons.map((button) => button.boundingBox()));
       assert.ok(boxes.every((box) => box && box.height >= 44));

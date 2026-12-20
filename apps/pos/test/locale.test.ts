@@ -126,7 +126,7 @@ test.skipIf(!testDatabaseUrl)(
     const home = await (await app.get('/', signedIn)).text();
     assert.match(home, /<html lang="zh-Hans-SG"/);
     assert.match(home, /<title>收银/);
-    assert.match(home, /店铺设置.*退出登录/s);
+    assert.match(home, /店铺设置.*个人资料/s);
     assert.match(home, /茶 &lt;店&gt;.*近期交易.*SGD 12\.50.*茶 &amp; 点心 &lt;盒&gt;.*待收款/s);
     const options = {
       dateStyle: 'medium',

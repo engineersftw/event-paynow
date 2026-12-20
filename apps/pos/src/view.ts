@@ -29,6 +29,8 @@ const globeIcon =
   '<svg class="icon" viewBox="0 0 24 24"  fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>';
 const swapIcon =
   '<svg class="icon" viewBox="0 0 24 24"  fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M7 4 3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7"/></svg>';
+const profileIcon =
+  '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20v-2a7 7 0 0 1 14 0v2"/></svg>';
 
 const escapeHtml = (value: string) =>
   value.replace(/[&<>"']/g, (character) => entities[character]!);
@@ -81,8 +83,7 @@ export function page(
   const title = `${typeof heading === 'string' ? heading : heading.text} · PayNow POS`;
   const metadata =
     typeof heading === 'string' ? '' : landingMetadata(locale, title, heading.publicOrigin);
-  const { textSize, account } = currentViewContext();
-  const accountLabel = account?.name?.trim() || account?.email?.trim() || copy.unnamedShopkeeper;
+  const { textSize, shops, activeShopId } = currentViewContext();
   const sizeLabels = {
     standard: copy.textStandard,
     large: copy.textLarge,
@@ -110,19 +111,39 @@ ${metadata}
 <a class="brand" href="/"><img src="${posLogo.path}" width="${posLogo.width}" height="${posLogo.height}" alt="PayNow POS"></a>
 ${
   signedIn
-    ? `<nav class="account-nav">${shop ? `<a href="/" class="active-shop"${returnTo === '/' ? ' aria-current="page"' : ''}>${escapeHtml(shop.display_name)}</a><a class="switch-shop" href="/shops">${swapIcon}${copy.switchShop}</a><a href="/reports?shop=${escapeHtml(shop.id)}"${returnTo.startsWith('/reports?') ? ' aria-current="page"' : ''}>${copy.reports}</a>` : ''}<a href="/store">${copy.storeSettings}</a></nav>
-<div class="header-account"><span class="account-name">${escapeHtml(accountLabel)}</span><form method="post" action="/auth/sign-out"><button class="quiet">${copy.signOut}</button></form></div>`
+    ? `<nav class="account-nav">${shop ? `<a href="/" class="active-shop"${returnTo === '/' ? ' aria-current="page"' : ''}>${escapeHtml(shop.display_name)}</a><a href="/reports?shop=${escapeHtml(shop.id)}"${returnTo.startsWith('/reports?') ? ' aria-current="page"' : ''}>${copy.reports}</a>` : ''}<a href="/store">${copy.storeSettings}</a></nav>`
     : ''
 }
 </div>
-<div class="header-menus"><details class="text-size-menu"><summary aria-label="${copy.textSize}: ${sizeLabels[textSize]}"><span class="text-size-icon" aria-hidden="true">A<small>A</small></span></summary>
+<div class="header-menus">${
+    signedIn && shops
+      ? `<details class="shop-menu" name="header-options"><summary aria-label="${copy.switchShop}">${swapIcon}<span class="shop-tooltip" aria-hidden="true">${copy.switchShop}</span></summary>
+<div class="shop-options">${shopChoices(shops, shop?.id ?? activeShopId)}<a class="all-shops" href="/shops">${copy.allShops}</a></div></details>`
+      : ''
+  }
+<details class="text-size-menu" name="header-options"><summary aria-label="${copy.textSize}: ${sizeLabels[textSize]}"><span class="text-size-icon" aria-hidden="true">A<small>A</small></span></summary>
 <form class="language-switch" method="post" action="/text-size" aria-label="${copy.textSize}">
 <input type="hidden" name="returnTo" value="${escapeHtml(returnTo)}">${sizeButtons}
-</form></details><details class="language-menu"><summary aria-label="${copy.language}">${globeIcon}<span>${languageShort[locale]}</span></summary>
+</form></details><details class="language-menu" name="header-options"><summary aria-label="${copy.language}">${globeIcon}<span>${languageShort[locale]}</span></summary>
 <form class="language-switch" method="post" action="/language" aria-label="${copy.language}">
 <input type="hidden" name="returnTo" value="${escapeHtml(returnTo)}">${languageButtons}
-</form></details></div></div>
+</form></details>${signedIn ? `<a href="/profile" class="profile-link" aria-label="${copy.profile}"${returnTo === '/profile' ? ' aria-current="page"' : ''}>${profileIcon}</a>` : ''}</div></div>
 </header><main>${content}</main></body></html>`;
+}
+
+export function profilePage(locale: Locale, shop?: Shop) {
+  const copy = messages[locale];
+  const { account } = currentViewContext();
+  const name = account?.name?.trim() || account?.email?.trim() || copy.unnamedShopkeeper;
+  return page(
+    locale,
+    copy.profile,
+    `<section class="card single"><h1>${copy.profile}</h1><p class="profile-name">${escapeHtml(name)}</p>
+<form method="post" action="/auth/sign-out"><button class="quiet profile-sign-out">${copy.signOut}</button></form></section>`,
+    true,
+    '/profile',
+    shop
+  );
 }
 
 export function landingPage(locale: Locale, origin: string, sharedShops: boolean) {
@@ -153,6 +174,21 @@ function shopField(shop?: Shop) {
   return shop ? `<input type="hidden" name="shop" value="${escapeHtml(shop.id)}">` : '';
 }
 
+function shopChoices(
+  shops: Pick<Shop, 'id' | 'display_name'>[],
+  activeShopId: string | undefined,
+  returnTo?: string
+) {
+  return shops
+    .map(
+      (shop) => `<form method="post" action="/shops/select">
+${returnTo ? `<input type="hidden" name="returnTo" value="${escapeHtml(returnTo)}">` : ''}
+<button class="shop-choice" name="shop" value="${escapeHtml(shop.id)}"${shop.id === activeShopId ? ' aria-current="true"' : ''}>${escapeHtml(shop.display_name)}</button>
+</form>`
+    )
+    .join('');
+}
+
 export function shopsPage(
   locale: Locale,
   shops: Pick<Shop, 'id' | 'display_name'>[],
@@ -162,19 +198,11 @@ export function shopsPage(
   const copy = messages[locale];
   const paymentLink = returnTo !== '/';
   const heading = paymentLink ? copy.switchShop : copy.chooseShop;
-  const options = shops
-    .map(
-      (shop) => `<form method="post" action="/shops/select">
-<input type="hidden" name="returnTo" value="${escapeHtml(returnTo)}">
-<button class="shop-choice" name="shop" value="${escapeHtml(shop.id)}"${shop.id === activeShop?.id ? ' aria-current="true"' : ''}>${escapeHtml(shop.display_name)}</button>
-</form>`
-    )
-    .join('');
   return page(
     locale,
     heading,
     `<section class="card single"><h1>${heading}</h1>
-<div class="shop-list">${options}</div><a class="button" href="/shops/new">${copy.createShop}</a></section>`,
+<div class="shop-list">${shopChoices(shops, activeShop?.id, returnTo)}</div><a class="button" href="/shops/new">${copy.createShop}</a></section>`,
     true,
     returnTo === '/' ? '/shops' : returnTo,
     activeShop
@@ -578,18 +606,23 @@ body{margin:0} header{background:#fff;border-bottom:1px solid var(--line)}
 .brand img{display:block;width:clamp(8.5rem,40vw,10.625rem);max-width:100%;height:auto}
 nav,.language-switch{display:flex;align-items:center;flex-wrap:wrap;gap:clamp(.65rem,3vw,1.5rem);font-size:.9rem}
 .account-nav{min-width:0;gap:.45rem .75rem}
-.header-account{max-width:100%;margin-inline-start:auto;display:flex;align-items:center;justify-content:flex-end;gap:.55rem;font-size:.9rem}
-.account-name{min-width:0;overflow-wrap:anywhere;text-align:end;font-weight:650}.header-account form{flex:none}.header-account button{white-space:nowrap}
-.language-menu,.text-size-menu{position:relative;font-size:.9rem}.language-menu summary,.text-size-menu summary{display:flex;align-items:center;gap:.35rem;min-height:2.5rem;padding:0 .7rem;border:1px solid var(--line);border-radius:.65rem;color:var(--accent);font-weight:650;cursor:pointer;list-style:none}
-.language-menu summary::-webkit-details-marker,.text-size-menu summary::-webkit-details-marker{display:none}.language-menu summary:focus-visible,.text-size-menu summary:focus-visible{outline:3px solid #9f6bbe;outline-offset:3px}
+.header-menus{position:relative;display:flex;flex:none;align-items:center;gap:.5rem;font-size:.9rem}
+.language-menu,.text-size-menu,.shop-menu summary{position:relative}
+.header-menus summary,.profile-link{display:flex;align-items:center;justify-content:center;gap:.35rem;min-height:2.5rem;padding:0 .7rem;border:1px solid var(--line);border-radius:.65rem;color:var(--accent);font-weight:650;cursor:pointer;list-style:none}
+.header-menus summary::-webkit-details-marker{display:none}.header-menus summary:focus-visible{outline:3px solid #9f6bbe;outline-offset:3px}
 .language-menu .language-switch,.text-size-menu .language-switch{position:absolute;right:0;top:calc(100% + .35rem);z-index:2;flex-direction:column;align-items:stretch;gap:.2rem;min-width:9rem;padding:.35rem;background:#fff;border:1px solid var(--line);border-radius:.8rem;box-shadow:0 8px 24px #20172b1f}
+.shop-options{position:absolute;inset-inline-end:0;top:calc(100% + .35rem);z-index:2;display:grid;gap:.3rem;width:min(18rem,calc(100vw - 2rem));max-height:min(21rem,55dvh);overflow-y:auto;padding:.55rem;background:#fff;border:1px solid var(--line);border-radius:.8rem;box-shadow:0 8px 24px #20172b1f}
+.shop-options .shop-choice{overflow-wrap:anywhere;justify-content:flex-start;display:block}
+.all-shops{display:flex;align-items:center;min-height:2.75rem;padding:.35rem .6rem;border-top:1px solid var(--line)}
+.shop-tooltip{display:none;position:absolute;z-index:3;top:calc(100% + .3rem);inset-inline-start:0;padding:.25rem .5rem;border-radius:.4rem;background:#36154d;color:#fff;white-space:nowrap;pointer-events:none}
+.shop-menu:not([open]) summary:is(:hover,:focus-visible) .shop-tooltip{display:block}
 .language-switch button{justify-content:flex-start;padding-inline:.6rem}.language-switch [aria-pressed="true"]{background:#f3edf7}
 .shop-list{display:grid;gap:.75rem;margin-bottom:1.25rem}.shop-list form{margin:0}.shop-choice{width:100%;min-height:2.75rem;background:#f3edf7;color:var(--accent);border:1px solid var(--line);justify-content:flex-start;text-align:left}.shop-choice:hover{background:#e9dff1}.shop-choice[aria-current=true]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
 .members{list-style:none;margin:0 0 1.25rem;padding:0}.members li{display:flex;justify-content:space-between;align-items:center;gap:.75rem;padding:.7rem 0;border-top:1px solid var(--line)}.members small{display:block;color:#645a70;overflow-wrap:anywhere}.badge.you{background:#f3edf7;color:var(--accent);margin:0 0 0 .3rem}.quiet-button{background:#f3edf7;color:var(--accent);white-space:nowrap}.team{margin-top:0}
 .actors{display:grid;grid-template-columns:auto auto;justify-content:center;gap:.15rem .75rem;margin:0 0 1rem;font-size:.9rem;text-align:left}.actors dt{color:#645a70}.actors dd{margin:0;overflow-wrap:anywhere}
-.header-menus{display:flex;flex:none;align-items:center;gap:.5rem}.text-size-icon{font-weight:700;line-height:1}.text-size-icon small{font-size:.75em}
+.text-size-icon{font-weight:700;line-height:1}.text-size-icon small{font-size:.75em}
 html[data-text=large]{font-size:125%}html[data-text=larger]{font-size:150%}
-.icon{flex:none;width:1.1em;height:1.1em}.switch-shop{display:inline-flex;align-items:center;gap:.3rem}
+.icon{flex:none;width:1.1em;height:1.1em}
 main{max-width:72rem;margin:auto;padding:clamp(1rem,5vw,3rem)}
 h1,h2,p{margin:0 0 1rem}h1{font-size:clamp(1.7rem,4vw,2.7rem);line-height:1.12;letter-spacing:-.04em}h2{font-size:1.1rem;letter-spacing:-.015em}
 a{color:var(--accent)}a:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid #9f6bbe;outline-offset:3px}
@@ -619,15 +652,17 @@ button,.button{display:inline-flex;align-items:center;justify-content:center;min
   .header-row{display:contents}
   .brand{grid-area:1/1;justify-self:start}
   .header-menus{grid-area:1/2}
-  .account-nav,.header-account{grid-column:1/-1}
+  .account-nav{grid-column:1/-1}
   .account-nav{row-gap:.25rem}
+  html[data-text=larger] .header-menus{grid-area:2/1/3/-1;justify-self:end}
+  html[data-text=larger] .account-nav{grid-row:3}
 }
 @media(orientation:landscape){
   .topbar{align-items:center}
   .header-row{flex-wrap:nowrap;overflow-x:auto;padding:.35rem;scrollbar-width:thin}
   .header-row>*{flex:none}
   .account-nav{flex-wrap:nowrap;white-space:nowrap}
-  .active-shop,.header-account{max-width:none;white-space:nowrap}
+  .active-shop{max-width:none;white-space:nowrap}
 }
 .amount-field{display:flex;align-items:center;border:1px solid #a69ab2;border-radius:.8rem;padding:0 1rem;margin-bottom:1.15rem;gap:.6rem}
 .amount-field:focus-within{outline:3px solid #9f6bbe;outline-offset:2px}
@@ -652,6 +687,7 @@ button,.button{display:inline-flex;align-items:center;justify-content:center;min
 .report-table{overflow-x:auto}.report-table table{border-collapse:collapse;width:100%;text-align:left}.report-table th,.report-table td{padding:.65rem .45rem;border-bottom:1px solid var(--line);vertical-align:top}.report-table th,.report-table time,.report-money{white-space:nowrap}.report-table .description{min-width:9rem;white-space:pre-wrap}.report-table .badge{margin:0}
 .report-pagination{margin-top:1rem}.report-actions{display:flex;align-items:baseline;justify-content:space-between;gap:.75rem;flex-wrap:wrap;margin-bottom:1rem}.report-actions p{margin:0}
 button:hover,.button:hover{background:#4d2068}.quiet{background:transparent;color:var(--accent);padding:.15rem}.quiet:hover{background:#f3edf7}
+.profile-name{font-size:1.2rem;font-weight:650;overflow-wrap:anywhere}.profile-sign-out{min-height:max(44px,2.75rem);font-size:.85rem;text-decoration:underline}
 `;
 
 const stylesheetVersion = createHash('sha256').update(stylesheet).digest('hex').slice(0, 16);
