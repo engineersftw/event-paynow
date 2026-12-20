@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { formatCents } from '@event-paynow/paynow-qr';
 import { type Locale, languageNames, languageShort, messages } from './locale';
 import type { Member, Payment, Shop, Store } from './repository';
@@ -35,7 +36,7 @@ export function page(
   return `<!doctype html>
 <html lang="${locale}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${escapeHtml(title)} · PayNow POS</title><link rel="stylesheet" href="/style.css">
+<title>${escapeHtml(title)} · PayNow POS</title><link rel="stylesheet" href="${stylesheetPath}">
 </head><body><header><div class="topbar">
 <a class="brand" href="/"><span class="brand-mark" aria-hidden="true"></span>PayNow <strong>POS</strong></a>
 <details class="language-menu"><summary aria-label="${copy.language}">${globeIcon}<span>${languageShort[locale]}</span></summary>
@@ -391,3 +392,6 @@ button,.button{display:inline-flex;align-items:center;justify-content:center;min
 .payment-links{display:flex;justify-content:space-between;gap:1rem;margin-top:1rem}.voided{background:#eee7f1;color:#55475c}
 button:hover,.button:hover{background:#4d2068}.quiet{background:transparent;color:var(--accent);padding:.15rem}.quiet:hover{background:#f3edf7}
 `;
+
+const stylesheetVersion = createHash('sha256').update(stylesheet).digest('hex').slice(0, 16);
+export const stylesheetPath = `/style.${stylesheetVersion}.css`;

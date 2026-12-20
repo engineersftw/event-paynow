@@ -17,6 +17,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
+      POS_CONTAINER_PLACEMENT: ${{ vars.POS_CONTAINER_PLACEMENT }}
       POS_SHARED_SHOPS: ${{ vars.POS_SHARED_SHOPS }}
       POS_ORIGIN: ${{ vars.POS_ORIGIN }}
       POS_SUPABASE_PROJECT_REF: ${{ vars.POS_SUPABASE_PROJECT_REF }}
@@ -61,14 +62,21 @@ jobs:
             --config ../pos/.wrangler.pos.generated.json --secrets-file "$POS_WORKER_SECRETS_FILE"
       - name: Verify public POS health
         run: |
-          for attempt in {1..10}; do
-            status=$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' \
-              --connect-timeout 5 --max-time 10 "$POS_ORIGIN/healthz") || status=000
-            if [[ "$status" == 200 ]]; then
-              echo 'Public POS health check passed.'
-              exit 0
-            fi
-            if [[ "$attempt" != 10 ]]; then sleep 5; fi
-          done
-          echo 'Worker publication succeeded, but the public POS health check failed.' >&2
-          exit 1
+          check_health() {
+            local path=$1 status attempt
+            for attempt in {1..10}; do
+              status=$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' \
+                --connect-timeout 5 --max-time 10 "$POS_ORIGIN$path") || status=000
+              if [[ "$status" == 200 ]]; then
+                echo "Public POS health check passed for $path."
+                return 0
+              fi
+              if [[ "$attempt" != 10 ]]; then sleep 5; fi
+            done
+            echo "Worker publication succeeded, but the public POS health check failed for $path." >&2
+            return 1
+          }
+          check_health /healthz
+          if [[ "$POS_CONTAINER_PLACEMENT" == probe-apac-se ]]; then
+            check_health '/healthz?placement=apac-se'
+          fi

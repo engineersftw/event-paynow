@@ -1,4 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
+import { routePosRequest } from './routing.ts';
 
 const port = 3000;
 
@@ -55,11 +56,4 @@ export class PosContainer extends DurableObject {
   }
 }
 
-export default {
-  fetch(request, env) {
-    if (new URL(request.url).origin !== env.POS_ORIGIN) {
-      return new Response('Not found', { status: 404 });
-    }
-    return env.POS.getByName('storefront').fetch(request);
-  },
-};
+export default { fetch: routePosRequest };
