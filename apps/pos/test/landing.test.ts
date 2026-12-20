@@ -109,7 +109,12 @@ test.skipIf(!testDatabaseUrl)(
     const app = await httpApp(t, new PosRepository(await testDatabase(t)), undefined, true);
     const session = await app.signIn('landing-owner');
     expect((await app.get('/', session)).headers.get('location')).toBe('/shops/new');
-    const store = { name: 'First counter', proxy: '91234567', registered: 'yes' };
+    const store = {
+      name: 'First counter',
+      proxy: '91234567',
+      registered: 'yes',
+      recipient: 'Recipient name',
+    };
     expect((await app.post('/shops/new', store, session)).status).toBe(303);
     const checkout = await (await app.get('/', session)).text();
     expect(checkout).toContain('action="/payments/checkout"');

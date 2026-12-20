@@ -99,8 +99,13 @@ test.skipIf(!testDatabaseUrl)(
     assert.equal(invalidStore.status, 422);
     assert.match(await invalidStore.text(), /请输入店铺名称.*茶 &lt;店&gt;/s);
     assert.equal(
-      (await app.post('/store', { name: label, proxy: '91234567', registered: 'yes' }, signedIn))
-        .status,
+      (
+        await app.post(
+          '/store',
+          { name: label, proxy: '91234567', registered: 'yes', recipient: 'Recipient name' },
+          signedIn
+        )
+      ).status,
       303
     );
     const invalidAmount = await app.post(

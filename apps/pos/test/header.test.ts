@@ -5,7 +5,12 @@ import { PosRepository } from '../src/repository';
 import { testDatabase, testDatabaseUrl } from './database';
 import { httpApp } from './http';
 
-const store = { name: 'North counter', proxy: '91234567', registered: 'yes' };
+const store = {
+  name: 'North counter',
+  proxy: '91234567',
+  registered: 'yes',
+  recipient: 'Recipient name',
+};
 
 test.skipIf(!testDatabaseUrl).for([false, true])(
   'uses the signed-in profile and localized fallback with shared shops set to %s',

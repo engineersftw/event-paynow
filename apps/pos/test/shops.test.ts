@@ -8,8 +8,18 @@ import { PosRepository } from '../src/repository';
 import { testDatabase, testDatabaseUrl } from './database';
 import { httpApp } from './http';
 
-const store = { name: 'North counter', proxy: '91234567', registered: 'yes' };
-const otherStore = { name: 'South counter', proxy: '98765432', registered: 'yes' };
+const store = {
+  name: 'North counter',
+  proxy: '91234567',
+  registered: 'yes',
+  recipient: 'Recipient name',
+};
+const otherStore = {
+  name: 'South counter',
+  proxy: '98765432',
+  registered: 'yes',
+  recipient: 'Recipient name',
+};
 const issuer = 'https://identity.example';
 
 test.skipIf(!testDatabaseUrl)(
@@ -127,6 +137,7 @@ test.skipIf(!testDatabaseUrl)(
       for (const name of ['North counter', 'South counter']) {
         await page.getByRole('heading', { name: '创建店铺' }).waitFor();
         await page.getByLabel('店铺名称').fill(name);
+        await page.getByLabel('向付款人显示的名称').fill('收款名称');
         await page.getByLabel('PayNow 企业注册编号（UEN）或新加坡手机号码').fill('91234567');
         await page.getByRole('checkbox').check();
         await page.getByRole('button', { name: '保存店铺设置' }).click();
@@ -240,6 +251,7 @@ test.skipIf(!testDatabaseUrl)(
       await page.getByRole('link', { name: 'Continue with Google' }).click();
       for (const name of ['North counter', 'South counter']) {
         await page.getByLabel('Store name').fill(name);
+        await page.getByLabel('Name shown to payers').fill('Recipient name');
         await page.getByLabel('PayNow UEN or Singapore mobile number').fill('91234567');
         await page.getByRole('checkbox').check();
         await page.getByRole('button', { name: 'Save store' }).click();

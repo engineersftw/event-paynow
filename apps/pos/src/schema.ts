@@ -69,6 +69,7 @@ export const stores = pgTable(
     proxyType: text('proxy_type').notNull(),
     proxyValue: text('proxy_value').notNull(),
     isActive: boolean('is_active').notNull().default(true),
+    recipientName: text('recipient_name'),
   },
   (table) => [
     foreignKey({
@@ -78,6 +79,10 @@ export const stores = pgTable(
     }),
     unique('stores_owner_id_key').on(table.ownerId),
     check('stores_display_name_check', sql`length(trim(${table.displayName})) BETWEEN 1 AND 80`),
+    check(
+      'stores_recipient_name_check',
+      sql`${table.recipientName} IS NULL OR length(trim(${table.recipientName})) BETWEEN 1 AND 80`
+    ),
     check('stores_proxy_type_check', sql`${table.proxyType} IN ('mobile', 'uen')`),
   ]
 );
@@ -125,6 +130,7 @@ export const payments = pgTable(
     description: text('description'),
     revision: integer('revision').notNull().default(0),
     merchantName: text('merchant_name').notNull(),
+    recipientName: text('recipient_name'),
     proxyType: text('proxy_type').notNull(),
     proxyValue: text('proxy_value').notNull(),
     payload: text('payload'),
@@ -183,6 +189,10 @@ export const payments = pgTable(
     ),
     check('payments_description_check', sql`length(${table.description}) BETWEEN 1 AND 120`),
     check('payments_revision_check', sql`${table.revision} >= 0`),
+    check(
+      'payments_recipient_name_check',
+      sql`${table.recipientName} IS NULL OR length(trim(${table.recipientName})) BETWEEN 1 AND 80`
+    ),
     check('payments_proxy_type_check', sql`${table.proxyType} IN ('mobile', 'uen')`),
     check(
       'payments_method_check',

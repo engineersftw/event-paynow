@@ -367,6 +367,9 @@ ${error ? `<p role="alert" class="error">${escapeHtml(error)}</p>` : ''}
 ${shopField(shop)}
 <label for="store-name">${copy.storeName}</label>
 <input id="store-name" name="name" maxlength="80" required value="${escapeHtml(store?.display_name ?? '')}">
+<label for="recipient">${copy.recipientName}</label>
+<input id="recipient" name="recipient" maxlength="80" required value="${escapeHtml(store?.recipient_name ?? '')}" aria-describedby="recipient-help">
+<p id="recipient-help" class="muted">${copy.recipientHelp}</p>
 <label for="proxy">${copy.payeeProxy}</label>
 <input id="proxy" name="proxy" maxlength="40" required value="${escapeHtml(store?.proxy_value ?? '')}">
 <label class="confirm"><input type="checkbox" name="registered" value="yes" required> ${copy.confirmProxy}</label>
@@ -417,6 +420,7 @@ export function checkoutPage(
 <div class="store-name">${escapeHtml(store.display_name)}</div>
 <h1>${copy.newSale}</h1>
 ${error ? `<p class="error" role="alert">${escapeHtml(error)}</p>` : ''}
+${store.recipient_name ? '' : `<p class="muted" role="status">${copy.recipientMissing} <a href="/store">${copy.recipientMissingLink}</a></p>`}
 ${
   shop?.is_active === false
     ? `<p class="muted" role="status">${copy.inactiveNotice}</p><p><a class="button" href="/store">${copy.storeSettings}</a></p></section>${payments ? recentPayments(locale, payments) : ''}</div>`
@@ -590,6 +594,7 @@ ${error ? `<p class="error" role="alert">${escapeHtml(error)}</p>` : ''}
 ${
   active
     ? `<img class="payment-qr" src="${escapeHtml(qrSource)}" alt="${escapeHtml(copy.scanQr(amount))}">
+${payment.recipient_name ? `<p class="recipient">${escapeHtml(payment.recipient_name)}</p><p class="muted">${copy.checkRecipient}</p>` : ''}
 ${payment.original_amount_cents === null ? '' : `<p class="muted">${copy.replacementQr}</p>`}
 <p class="muted">${copy.checkBank}</p>
 <form method="post" action="/payments/${reference}/receive">${revision}<button class="primary">${copy.markReceived}</button></form>
@@ -721,7 +726,7 @@ button,.button{display:inline-flex;align-items:center;justify-content:center;min
 .badge{display:inline-block;border-radius:2rem;padding:.3rem .75rem;font-size:.78rem;font-weight:700;margin:0 0 .7rem}
 .pending{background:#fff0ce;color:#735300}.received{background:#def3e6;color:#23563a}.total{font-size:clamp(2.1rem,9vw,3.5rem);margin:0 0 .45rem;font-variant-numeric:tabular-nums}
 .total span{font-size:.45em;letter-spacing:0}.reference{color:#645a70;font-size:.85rem;margin-bottom:.55rem}.reference strong{letter-spacing:.07em;color:#20172b}
-.description{overflow-wrap:anywhere;font-size:1.1rem}.payment-meta{margin:1rem 0 .5rem}.payment-meta p{margin-bottom:.4rem}
+.description{overflow-wrap:anywhere;font-size:1.1rem}.recipient{font-size:1.3rem;font-weight:700;margin:.5rem 0 .25rem;overflow-wrap:anywhere}.payment-meta{margin:1rem 0 .5rem}.payment-meta p{margin-bottom:.4rem}
 .payment-edit{margin-top:1rem;text-align:left}.payment-edit summary{cursor:pointer;color:var(--accent)}.payment-edit form{margin-top:.75rem}
 .payment-links{display:flex;justify-content:space-between;gap:1rem;margin-top:1rem}.voided{background:#eee7f1;color:#55475c}
 .report-totals,.report-filters{display:flex;flex-wrap:wrap;gap:1rem;align-items:end}.report-totals div{flex:1 1 12rem;padding:1rem;background:#f6f3f8;border-radius:.65rem}.report-totals dd{font-size:1.5rem;font-weight:650;margin:0;font-variant-numeric:tabular-nums}

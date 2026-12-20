@@ -9,7 +9,12 @@ import type { Pool, PoolClient } from 'pg';
 import type { ReportQuery, ReportRow, ShopReport } from './report';
 import type { PaymentMethod } from './schema';
 
-export type Store = { display_name: string; proxy_type: ProxyType; proxy_value: string };
+export type Store = {
+  display_name: string;
+  proxy_type: ProxyType;
+  proxy_value: string;
+  recipient_name?: string | null;
+};
 export type Shop = Store & { id: string; is_active: boolean };
 export type Person = { name: string | null; email: string | null };
 export type Member = {
@@ -32,6 +37,7 @@ export type Payment = {
   description: string | null;
   revision: number;
   merchant_name: string;
+  recipient_name: string | null;
   proxy_type: ProxyType;
   proxy_value: string;
   created_at: Date;
@@ -118,19 +124,26 @@ export class PosRepository {
   async createShop(account: string, store: Store) {
     const { rows } = await this.db.query<Shop>(
       `WITH shop AS (
-         INSERT INTO stores (display_name, proxy_type, proxy_value)
-         VALUES ($2, $3, $4) RETURNING id, display_name, proxy_type, proxy_value, is_active
+         INSERT INTO stores (display_name, proxy_type, proxy_value, recipient_name)
+         VALUES ($2, $3, $4, $5)
+         RETURNING id, display_name, proxy_type, proxy_value, recipient_name, is_active
        ), membership AS (
          INSERT INTO shop_members (shop_id, account_id) SELECT id, $1 FROM shop
        ) SELECT * FROM shop`,
-      [account, store.display_name, store.proxy_type, store.proxy_value]
+      [
+        account,
+        store.display_name,
+        store.proxy_type,
+        store.proxy_value,
+        store.recipient_name ?? null,
+      ]
     );
     return rows[0]!;
   }
 
   async shops(account: string) {
     const { rows } = await this.db.query<Shop>(
-      `SELECT s.id, s.display_name, s.proxy_type, s.proxy_value, s.is_active
+      `SELECT s.id, s.display_name, s.proxy_type, s.proxy_value, s.recipient_name, s.is_active
        FROM shop_members m JOIN stores s ON s.id = m.shop_id
        WHERE m.account_id = $1 ORDER BY s.display_name, s.id`,
       [account]
@@ -140,7 +153,7 @@ export class PosRepository {
 
   async shop(account: string, id: string) {
     const { rows } = await this.db.query<Shop>(
-      `SELECT s.id, s.display_name, s.proxy_type, s.proxy_value, s.is_active
+      `SELECT s.id, s.display_name, s.proxy_type, s.proxy_value, s.recipient_name, s.is_active
        FROM shop_members m JOIN stores s ON s.id = m.shop_id
        WHERE m.account_id = $1 AND m.shop_id = $2`,
       [account, id]
@@ -325,11 +338,18 @@ export class PosRepository {
 
   async saveShop(account: string, id: string, store: Store) {
     const { rowCount } = await this.db.query(
-      `UPDATE stores s SET display_name = $3, proxy_type = $4, proxy_value = $5
+      `UPDATE stores s SET display_name = $3, proxy_type = $4, proxy_value = $5, recipient_name = $6
        WHERE s.id = $2 AND EXISTS (
          SELECT 1 FROM shop_members m WHERE m.shop_id = s.id AND m.account_id = $1
        )`,
-      [account, id, store.display_name, store.proxy_type, store.proxy_value]
+      [
+        account,
+        id,
+        store.display_name,
+        store.proxy_type,
+        store.proxy_value,
+        store.recipient_name ?? null,
+      ]
     );
     return rowCount === 1;
   }
@@ -376,7 +396,7 @@ export class PosRepository {
 
   async store(owner: string) {
     const { rows } = await this.db.query<Store>(
-      'SELECT display_name, proxy_type, proxy_value FROM stores WHERE owner_id = $1',
+      'SELECT display_name, proxy_type, proxy_value, recipient_name FROM stores WHERE owner_id = $1',
       [owner]
     );
     return rows[0];
@@ -384,11 +404,11 @@ export class PosRepository {
 
   async saveStore(owner: string, store: Store) {
     await this.db.query(
-      `INSERT INTO stores (owner_id, display_name, proxy_type, proxy_value)
-       VALUES ($1, $2, $3, $4) ON CONFLICT (owner_id) DO UPDATE SET
+      `INSERT INTO stores (owner_id, display_name, proxy_type, proxy_value, recipient_name)
+       VALUES ($1, $2, $3, $4, $5) ON CONFLICT (owner_id) DO UPDATE SET
        display_name = EXCLUDED.display_name, proxy_type = EXCLUDED.proxy_type,
-       proxy_value = EXCLUDED.proxy_value`,
-      [owner, store.display_name, store.proxy_type, store.proxy_value]
+       proxy_value = EXCLUDED.proxy_value, recipient_name = EXCLUDED.recipient_name`,
+      [owner, store.display_name, store.proxy_type, store.proxy_value, store.recipient_name ?? null]
     );
   }
 
@@ -507,8 +527,9 @@ export class PosRepository {
       const { rows } = await this.db.query<Payment>(
         `INSERT INTO payments
           (reference, ${scopeColumn(scope)}, submission_id, amount_cents, merchant_name, proxy_type,
-           proxy_value, payload, description, created_by, payment_method, status, received_at, received_by)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12,
+           proxy_value, payload, description, created_by, payment_method, recipient_name, status,
+           received_at, received_by)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $13, $12,
                  CASE WHEN $11 = 'cash' THEN now() END,
                  CASE WHEN $11 = 'cash' THEN $10::uuid END)
          ON CONFLICT DO NOTHING RETURNING *`,
@@ -525,6 +546,7 @@ export class PosRepository {
           actor(scope),
           paymentMethod,
           paymentMethod === 'cash' ? 'received' : 'pending',
+          store.recipient_name ?? null,
         ]
       );
       if (rows[0]) return rows[0];

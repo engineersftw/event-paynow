@@ -6,7 +6,12 @@ import { PosRepository } from '../src/repository';
 import { testDatabase, testDatabaseUrl } from './database';
 import { httpApp } from './http';
 
-const store = { name: 'North counter', proxy: '91234567', registered: 'yes' };
+const store = {
+  name: 'North counter',
+  proxy: '91234567',
+  registered: 'yes',
+  recipient: 'Recipient name',
+};
 
 const order = (html: string, markers: string[]) => {
   const at = markers.map((marker) => html.indexOf(marker));

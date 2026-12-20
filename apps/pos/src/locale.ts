@@ -105,6 +105,13 @@ const english = {
   switchShop: 'Switch shop',
   allShops: 'All shops',
   shopUnavailable: 'Shop unavailable.',
+  recipientName: 'Name shown to payers',
+  recipientHelp:
+    'Payers see this under the QR code and are asked to check it before paying. Use the name they expect, such as your business name.',
+  invalidRecipient: 'Enter the name shown to payers, up to 80 characters.',
+  recipientMissing: 'Add the name shown to payers so customers can check who they are paying.',
+  recipientMissingLink: 'Open Store settings',
+  checkRecipient: 'Before you pay, make sure you are paying the correct recipient.',
   shopInactive: 'This shop is inactive. Reactivate it in Store settings to record sales.',
   inactiveBadge: 'Inactive',
   inactiveNotice:
@@ -274,6 +281,13 @@ export const messages: Record<Locale, typeof english> = {
     switchShop: '切换店铺',
     allShops: '所有店铺',
     shopUnavailable: '无法访问该店铺。',
+    recipientName: '向付款人显示的名称',
+    recipientHelp:
+      '付款人会在二维码下方看到此名称，并被提醒在付款前核对。请使用顾客熟悉的名称，例如您的商家名称。',
+    invalidRecipient: '请输入向付款人显示的名称，最多 80 个字符。',
+    recipientMissing: '请添加向付款人显示的名称，方便顾客核对收款方。',
+    recipientMissingLink: '打开店铺设置',
+    checkRecipient: '付款前，请确认收款方无误。',
     shopInactive: '该店铺已停用。请在店铺设置中重新启用后再记录交易。',
     inactiveBadge: '已停用',
     inactiveNotice: '该店铺已停用。您可以查看交易和报表，但不能记录交易。',
