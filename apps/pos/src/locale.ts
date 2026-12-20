@@ -31,7 +31,7 @@ const english = {
   landing: {
     title: 'Accept PayNow at your counter',
     description:
-      'Create a PayNow QR for each sale and keep track of the payments your shop receives.',
+      'Generate PayNow QRs or record cash sales. Keep track of the payments your shop receives in one place.',
     howItWorks: 'How it works',
     steps: [
       {
@@ -43,8 +43,8 @@ const english = {
         body: 'Your customer scans the fixed-amount QR with their banking app and pays.',
       },
       {
-        title: 'Mark the payment as received',
-        body: 'Check the credit in your banking app, then record receipt in the POS.',
+        title: 'Record the payment',
+        body: 'Check the credit in your banking app before confirming a PayNow payment. For cash, select Record cash received after taking the money.',
       },
     ],
     reporting: 'Review transactions and download CSV reports for each shop.',
@@ -118,12 +118,16 @@ const english = {
   amount: 'Amount',
   description: 'Description (optional)',
   descriptionHelp: 'Up to 120 characters. Visible to shopkeepers.',
-  generate: 'Generate QR',
+  generate: 'Generate PayNow QR',
+  recordCash: 'Record cash received',
+  paymentMethod: 'Payment method',
+  paymentMethods: { paynow: 'PayNow', cash: 'Cash' },
+  cashReceivedOn: (date: string) => `Cash received on ${date} SGT.`,
   recentPayments: 'Recent payments',
   noPayments: 'No payments yet.',
   invalidAmount: 'Enter an amount from SGD 0.01 to SGD 100,000.00 with up to two decimal places.',
   invalidDescription: 'Enter a plain-text description of up to 120 characters.',
-  saleSaveFailed: 'We could not confirm the sale was saved. Select Generate QR to retry.',
+  saleSaveFailed: 'We could not confirm the sale was saved. Try the same payment action again.',
   saleConflict:
     'This checkout already created a sale with different details. Open it from Recent payments or start a new sale.',
   pending: 'Pending',
@@ -176,7 +180,7 @@ export const messages: Record<Locale, typeof english> = {
     googleSignIn: '使用 Google 账号登录',
     landing: {
       title: '在柜台使用 PayNow 收款',
-      description: '为每笔交易生成 PayNow 二维码，轻松记录店铺收款。',
+      description: '生成 PayNow 二维码或记录现金交易，集中管理店铺收款。',
       howItWorks: '收款步骤',
       steps: [
         {
@@ -188,8 +192,8 @@ export const messages: Record<Locale, typeof english> = {
           body: '顾客使用银行应用扫描固定金额的二维码并付款。',
         },
         {
-          title: '标记为已收款',
-          body: '先在银行应用中确认款项到账，再在收银系统中记录收款。',
+          title: '记录收款',
+          body: '确认 PayNow 收款前，请先在银行应用中核对到账金额。收到现金后，选择「记录现金收款」。',
         },
       ],
       reporting: '查看各店铺的交易，并下载 CSV 报表。',
@@ -262,12 +266,16 @@ export const messages: Record<Locale, typeof english> = {
     amount: '金额',
     description: '备注（选填）',
     descriptionHelp: '最多 120 个字符，仅店铺成员可查看。',
-    generate: '生成付款二维码',
+    generate: '生成 PayNow 二维码',
+    recordCash: '记录现金收款',
+    paymentMethod: '付款方式',
+    paymentMethods: { paynow: 'PayNow', cash: '现金' },
+    cashReceivedOn: (date: string) => `已于 ${date}（新加坡时间）收到现金。`,
     recentPayments: '近期交易',
     noPayments: '暂无交易。',
     invalidAmount: '请输入 SGD 0.01 至 SGD 100,000.00 之间的金额，最多保留两位小数。',
     invalidDescription: '请输入最多 120 个字符的纯文本备注。',
-    saleSaveFailed: '无法确认交易是否已保存。请选择「生成付款二维码」重试。',
+    saleSaveFailed: '无法确认交易是否已保存。请使用相同的付款方式重试。',
     saleConflict: '本次结账已生成一笔信息不同的交易。请在「近期交易」中打开该交易，或新建交易。',
     pending: '待收款',
     received: '已收款',

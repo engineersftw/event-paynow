@@ -130,6 +130,7 @@ test.skipIf(!testDatabaseUrl)(
         // Sales made before creators were recorded keep them unknown.
         created_by: null,
         voided_by: null,
+        payment_method: 'paynow',
       }))
     );
     await expect(
@@ -138,6 +139,15 @@ test.skipIf(!testDatabaseUrl)(
     await expect(
       pool.query("UPDATE payments SET voided_at = now() WHERE reference = 'TESTSHOPAB'")
     ).rejects.toMatchObject({ code: '23514' });
+    for (const fields of [
+      "payment_method = 'cash', payload = NULL",
+      "payment_method = 'card'",
+      'payload = NULL',
+    ]) {
+      await expect(
+        pool.query(`UPDATE payments SET ${fields} WHERE reference = 'TESTSHOPAA'`)
+      ).rejects.toMatchObject({ constraint: 'payments_method_check' });
+    }
   }
 );
 
@@ -164,10 +174,10 @@ test.skipIf(!testDatabaseUrl)(
     expect(
       (
         await pool.query(
-          'SELECT account_id, reference FROM shop_members JOIN payments USING (shop_id)'
+          'SELECT account_id, reference, payment_method FROM shop_members JOIN payments USING (shop_id)'
         )
       ).rows
-    ).toEqual([{ account_id: accountId, reference: 'TESTSHOPAA' }]);
+    ).toEqual([{ account_id: accountId, reference: 'TESTSHOPAA', payment_method: 'paynow' }]);
   }
 );
 

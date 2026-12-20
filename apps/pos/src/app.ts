@@ -9,6 +9,7 @@ import { isLocale, type Locale, localeFromPreference, messages } from './locale'
 import { parseReportQuery, reportPath } from './report';
 import { reportCsvHeader, reportCsvRow } from './report-csv';
 import type { Payment, Person, PosRepository, Shop } from './repository';
+import type { PaymentMethod } from './schema';
 import { isTextSize, textSizeFromPreference, withTextSize } from './text-size';
 import {
   checkoutPage,
@@ -112,7 +113,7 @@ async function sendPaymentPage(
   options?: { error?: string; editAmount?: string; people?: Map<string, Person> }
 ) {
   let qrImage: string | undefined;
-  if (payment.status === 'pending') {
+  if (payment.payment_method === 'paynow' && payment.status === 'pending') {
     try {
       const png = await paymentQrPng(payment.payload);
       qrImage = `data:image/png;base64,${png.toString('base64')}`;
@@ -607,55 +608,63 @@ export function createApp(
   app.post('/store', saveStore());
   if (sharedShops) app.post('/shops/new', saveStore(true));
 
-  app.post('/payments', async (request, response) => {
-    const locale = requestLocale(response);
-    const copy = messages[locale];
-    if (!matchesShop(request, response)) return shopError(response);
-    const shop = requestShop(response);
-    const store = shop ?? (await repository.store(response.locals.owner));
-    if (!store) return response.redirect(303, '/store');
-    const input = formValue(request, 'amount');
-    const amount = parseAmount(input);
-    const descriptionInput = formValue(request, 'description');
-    const description = descriptionInput.trim() || null;
-    const submission = formValue(request, 'submission');
-    const redisplay = (status: number, error: string, formSubmission = submission) => {
-      const html = checkoutPage(locale, store, formSubmission, undefined, {
-        amount: input,
-        description: descriptionInput,
-        error,
-        shop,
-      });
-      return response.status(status).send(html);
+  const issuePayment =
+    (paymentMethod: PaymentMethod) => async (request: Request, response: Response) => {
+      const locale = requestLocale(response);
+      const copy = messages[locale];
+      const shop = requestShop(response);
+      if (paymentMethod === 'cash' && sharedShops && !shop && !formValue(request, 'shop')) {
+        return response.redirect(303, '/');
+      }
+      if (!matchesShop(request, response)) return shopError(response);
+      const store = shop ?? (await repository.store(response.locals.owner));
+      if (!store) return response.redirect(303, '/store');
+      const input = formValue(request, 'amount');
+      const amount = parseAmount(input);
+      const descriptionInput = formValue(request, 'description');
+      const description = descriptionInput.trim() || null;
+      const submission = formValue(request, 'submission');
+      const redisplay = (status: number, error: string, formSubmission = submission) => {
+        const html = checkoutPage(locale, store, formSubmission, undefined, {
+          amount: input,
+          description: descriptionInput,
+          error,
+          shop,
+        });
+        return response.status(status).send(html);
+      };
+      if (!amount || !uuidPattern.test(submission)) {
+        return redisplay(
+          422,
+          copy.invalidAmount,
+          uuidPattern.test(submission) ? submission : randomUUID()
+        );
+      }
+      if (description && ([...description].length > 120 || description.includes('\0'))) {
+        return redisplay(422, copy.invalidDescription);
+      }
+      let payment: Awaited<ReturnType<PosRepository['issue']>>;
+      try {
+        payment = await writeInShop(response, (repo) =>
+          repo.issue(paymentScope(response), submission, amount, description, paymentMethod)
+        );
+      } catch (error) {
+        if (error instanceof ShopChanged) return shopError(response);
+        return redisplay(503, copy.saleSaveFailed);
+      }
+      if (!payment) return response.redirect(303, '/store');
+      if (
+        payment.payment_method !== paymentMethod ||
+        (payment.original_amount_cents ?? payment.amount_cents) !== amount ||
+        payment.description !== description
+      ) {
+        return redisplay(409, copy.saleConflict);
+      }
+      return response.redirect(303, `/payments/${payment.reference}`);
     };
-    if (!amount || !uuidPattern.test(submission)) {
-      return redisplay(
-        422,
-        copy.invalidAmount,
-        uuidPattern.test(submission) ? submission : randomUUID()
-      );
-    }
-    if (description && ([...description].length > 120 || description.includes('\0'))) {
-      return redisplay(422, copy.invalidDescription);
-    }
-    let payment: Awaited<ReturnType<PosRepository['issue']>>;
-    try {
-      payment = await writeInShop(response, (repo) =>
-        repo.issue(paymentScope(response), submission, amount, description)
-      );
-    } catch (error) {
-      if (error instanceof ShopChanged) return shopError(response);
-      return redisplay(503, copy.saleSaveFailed);
-    }
-    if (!payment) return response.redirect(303, '/store');
-    if (
-      (payment.original_amount_cents ?? payment.amount_cents) !== amount ||
-      payment.description !== description
-    ) {
-      return redisplay(409, copy.saleConflict);
-    }
-    return response.redirect(303, `/payments/${payment.reference}`);
-  });
+
+  app.post('/payments', issuePayment('paynow'));
+  app.post('/payments/cash', issuePayment('cash'));
 
   async function paymentFor(request: Request, response: Response) {
     const reference = request.params.reference;
@@ -727,7 +736,9 @@ export function createApp(
 
   app.get('/payments/:reference/qr.png', async (request, response) => {
     const payment = await paymentFor(request, response);
-    if (payment?.status !== 'pending') return notFound(response);
+    if (payment?.payment_method !== 'paynow' || payment.status !== 'pending') {
+      return notFound(response);
+    }
     const revision = request.query.revision;
     if (revision !== undefined && revision !== String(payment.revision)) return notFound(response);
     return response.type('png').send(await paymentQrPng(payment.payload));
@@ -777,6 +788,7 @@ export function createApp(
       if (!matchesShop(request, response)) return shopError(response);
       const payment = await paymentFor(request, response);
       if (!payment) return notFound(response);
+      if (payment.payment_method === 'cash') return conflict(response, payment);
       const path = `/payments/${payment.reference}`;
       if (payment.status === status) return response.redirect(303, path);
       if (

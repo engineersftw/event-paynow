@@ -315,7 +315,7 @@ function recentPayments(locale: Locale, payments: Payment[]) {
   const copy = messages[locale];
   const rows = payments.map(
     (payment) => `<li><a href="/payments/${escapeHtml(payment.reference)}">
-<span><strong>SGD ${formatCents(payment.amount_cents)}</strong>${payment.description ? `<small class="description">${escapeHtml(payment.description)}</small>` : ''}<small>${escapeHtml(payment.reference)} · ${timestamp[locale].format(payment.created_at)}</small></span>
+<span><strong>SGD ${formatCents(payment.amount_cents)}</strong>${payment.description ? `<small class="description">${escapeHtml(payment.description)}</small>` : ''}<small>${copy.paymentMethods[payment.payment_method]} · ${escapeHtml(payment.reference)} · ${timestamp[locale].format(payment.created_at)}</small></span>
 <span class="badge ${payment.status}">${copy[payment.status]}</span>
 </a></li>`
   );
@@ -351,7 +351,10 @@ ${shopField(shop)}
 <label for="description">${copy.description}</label>
 <input id="description" name="description" value="${escapeHtml(description)}" aria-describedby="description-limit">
 <p id="description-limit" class="muted">${copy.descriptionHelp}</p>
+<div class="checkout-actions" role="group" aria-label="${copy.paymentMethod}">
 <button class="primary">${copy.generate}</button>
+<button class="checkout-cash" formaction="/payments/cash">${copy.recordCash}</button>
+</div>
 </form></section>${payments ? recentPayments(locale, payments) : ''}</div>`,
     true,
     '/',
@@ -406,7 +409,7 @@ export function reportPage(locale: Locale, shop: Shop, query: ReportQuery, repor
     const label = statuses[row.status === 'received' ? 'confirmed' : row.status];
     return `<tr><td>${time(row.created_at)}</td><td><a href="/payments/${row.reference}">${row.reference}</a></td>
 <td class="description">${escapeHtml(row.description ?? '')}</td><td class="report-money">${formatCents(row.amount_cents)}</td>
-<td><span class="badge ${row.status}">${label}</span></td><td>${row.received_at ? time(row.received_at) : '—'}</td>${(['created', 'confirmed', 'voided'] as const).map((role) => `<td>${escapeHtml(reportPerson(row, role, true, copy.unnamedShopkeeper) ?? '—')}</td>`).join('')}</tr>`;
+<td><span class="badge ${row.status}">${label}</span></td><td>${row.received_at ? time(row.received_at) : '—'}</td>${(['created', 'confirmed', 'voided'] as const).map((role) => `<td>${escapeHtml(reportPerson(row, role, true, copy.unnamedShopkeeper) ?? '—')}</td>`).join('')}<td>${copy.paymentMethods[row.payment_method]}</td></tr>`;
   });
   const option = (value: string | number, label: string | number, selected: boolean) =>
     `<option value="${value}"${selected ? ' selected' : ''}>${label}</option>`;
@@ -431,7 +434,7 @@ ${shopField(shop)}<input type="hidden" name="sort" value="${sort}"><input type="
 ${
   rows.length
     ? `<div class="report-table" role="region" aria-labelledby="report-title" tabindex="0"><table>
-<thead><tr>${billed}${reference}<th scope="col">${copy.reportDescription}</th>${amount}${statusHeader}${confirmed}<th scope="col">${copy.createdBy}</th><th scope="col">${copy.reportConfirmedBy}</th><th scope="col">${copy.voidedBy}</th></tr></thead>
+<thead><tr>${billed}${reference}<th scope="col">${copy.reportDescription}</th>${amount}${statusHeader}${confirmed}<th scope="col">${copy.createdBy}</th><th scope="col">${copy.reportConfirmedBy}</th><th scope="col">${copy.voidedBy}</th><th scope="col">${copy.paymentMethod}</th></tr></thead>
 <tbody>${rows.join('')}</tbody></table></div>`
     : `<p>${copy.reportEmpty}</p>`
 }
@@ -468,7 +471,7 @@ export function paymentPage(
   } = {}
 ) {
   const copy = messages[locale];
-  const active = payment.status === 'pending';
+  const active = payment.payment_method === 'paynow' && payment.status === 'pending';
   const reference = escapeHtml(payment.reference);
   const amount = formatCents(payment.amount_cents);
   const who = (label: string, id: string | null) => {
@@ -484,12 +487,19 @@ export function paymentPage(
   ].join('');
   const revision = `<input type="hidden" name="revision" value="${payment.revision}">${shopField(shop)}`;
   const qrSource = qrImage ?? `/payments/${payment.reference}/qr.png?revision=${payment.revision}`;
+  const receivedOn =
+    payment.payment_method === 'cash'
+      ? copy.cashReceivedOn
+      : shop
+        ? copy.memberReceivedOn
+        : copy.receivedOn;
   return page(
     locale,
     copy.payment,
     `<section class="card payment">
 <div class="store-name">${escapeHtml(payment.merchant_name)}</div>
 <p class="badge ${payment.status}">${copy[payment.status]}</p>
+<p class="reference">${copy.paymentMethod} · <strong>${copy.paymentMethods[payment.payment_method]}</strong></p>
 <h1 class="total"><span>SGD</span> ${amount}</h1>
 <p class="reference">${copy.reference} <strong>${reference}</strong></p>
 ${payment.description ? `<p class="description">${escapeHtml(payment.description)}</p>` : ''}
@@ -508,7 +518,7 @@ ${payment.original_amount_cents === null ? '' : `<p class="muted">${copy.replace
 <input id="edit-amount" name="amount" inputmode="decimal" maxlength="12" required value="${escapeHtml(editAmount ?? amount)}">
 <button>${copy.saveAmount}</button></form></details>
 <div class="payment-links"><a href="/">${copy.backToCheckout}</a><a href="/payments/${reference}/void">${copy.voidPayment}</a></div>`
-    : `<p class="muted">${escapeHtml(payment.status === 'voided' ? copy.voidedOn(timestamp[locale].format(payment.voided_at!)) : (shop ? copy.memberReceivedOn : copy.receivedOn)(timestamp[locale].format(payment.received_at!)))}</p>
+    : `<p class="muted">${escapeHtml(payment.status === 'voided' ? copy.voidedOn(timestamp[locale].format(payment.voided_at!)) : receivedOn(timestamp[locale].format(payment.received_at!)))}</p>
 <a class="button primary" href="/">${copy.newSale}</a>`
 }
 </section>`,
@@ -585,6 +595,7 @@ button,.button{display:inline-flex;align-items:center;justify-content:center;min
 .amount-field:focus-within{outline:3px solid #9f6bbe;outline-offset:2px}
 .amount-field span{font-size:.9rem;font-weight:650;color:#645a70}.amount-field input:not([type=checkbox]){border:0;margin:0;outline:0;font-size:clamp(2rem,8vw,3.35rem);font-weight:625;letter-spacing:-.05em;padding:.45rem 0;min-width:0}
 .primary{width:100%}.payment{text-align:center}.payment-qr{display:block;margin:1rem auto;width:min(100%,304px);height:auto;padding:.55rem;border:1px solid var(--line);border-radius:1rem;background:white}
+.checkout-actions{display:grid;gap:.65rem}.checkout-cash{background:#f3edf7;color:var(--accent);box-shadow:inset 0 0 0 1px var(--line)}button.checkout-cash:hover{background:#e9dff1}
 .badge{display:inline-block;border-radius:2rem;padding:.3rem .75rem;font-size:.78rem;font-weight:700;margin:0 0 .7rem}
 .pending{background:#fff0ce;color:#735300}.received{background:#def3e6;color:#23563a}.total{font-size:clamp(2.1rem,9vw,3.5rem);margin:0 0 .45rem;font-variant-numeric:tabular-nums}
 .total span{font-size:.45em;letter-spacing:0}.reference{color:#645a70;font-size:.85rem;margin-bottom:.55rem}.reference strong{letter-spacing:.07em;color:#20172b}

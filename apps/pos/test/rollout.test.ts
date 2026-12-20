@@ -68,6 +68,14 @@ test.skipIf(!testDatabaseUrl)(
         (await admin.query('SELECT * FROM shop_members JOIN payments USING (shop_id)')).rowCount,
         1
       );
+      assert.deepEqual(
+        (
+          await runtime.query(
+            "UPDATE payments SET payment_method = 'paynow' RETURNING payment_method"
+          )
+        ).rows,
+        [{ payment_method: 'paynow' }]
+      );
 
       const shared = await httpApp(t, new PosRepository(runtime), undefined, true);
       const owner = await shared.signIn('rollout-operator');

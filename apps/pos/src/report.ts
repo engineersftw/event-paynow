@@ -20,7 +20,13 @@ export type ReportQuery = {
 
 export type ReportRow = Pick<
   Payment,
-  'reference' | 'description' | 'amount_cents' | 'status' | 'created_at' | 'received_at'
+  | 'reference'
+  | 'description'
+  | 'amount_cents'
+  | 'status'
+  | 'created_at'
+  | 'received_at'
+  | 'payment_method'
 > & {
   // Account ids plus the stored profile of each person, null when nobody is recorded.
   created_by: string | null;

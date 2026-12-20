@@ -27,8 +27,9 @@ test.skipIf(!testDatabaseUrl)('shopkeeper completes a sale in a mobile browser',
     await page.getByRole('button', { name: '保存店铺设置' }).click();
     await page.getByRole('heading', { name: '新建交易' }).waitFor();
 
-    await page.getByLabel('金额', { exact: true }).fill('12.50');
-    await page.getByRole('button', { name: '生成付款二维码' }).click();
+    const initialAmount = page.getByLabel('金额', { exact: true });
+    await initialAmount.fill('12.50');
+    await initialAmount.press('Enter');
     const heading = page.getByRole('heading', { name: 'SGD 12.50' });
     await heading.waitFor();
     const url = page.url();
@@ -62,7 +63,7 @@ test.skipIf(!testDatabaseUrl)('shopkeeper completes a sale in a mobile browser',
     await page.getByRole('link', { name: 'New sale' }).click();
     await page.getByLabel('Amount').fill('20.00');
     await page.getByLabel('Description (optional)').fill('Weekend order');
-    await page.getByRole('button', { name: 'Generate QR' }).click();
+    await page.getByRole('button', { name: 'Generate PayNow QR' }).click();
     await page.getByRole('heading', { name: 'SGD 20.00' }).waitFor();
     await page.getByText('Weekend order', { exact: true }).waitFor();
     const editedUrl = page.url();
@@ -84,6 +85,15 @@ test.skipIf(!testDatabaseUrl)('shopkeeper completes a sale in a mobile browser',
     await page.getByRole('link', { name: 'New sale' }).click();
     await page.getByRole('link', { name: /SGD 12.50.*Received/ }).waitFor();
     assert.equal(await page.getByRole('link', { name: /Weekend order/ }).count(), 0);
+
+    await page.getByLabel('Amount').fill('7.50');
+    await page.getByRole('button', { name: 'Record cash received' }).click();
+    await page.getByRole('heading', { name: 'SGD 7.50' }).waitFor();
+    await page.getByText(/Cash received on/).waitFor();
+    assert.equal(await qr.count(), 0);
+    assert.equal(await page.getByRole('button', { name: 'Mark as received' }).count(), 0);
+    await page.getByRole('link', { name: 'New sale' }).click();
+    await page.getByRole('link', { name: /SGD 7.50.*Cash.*Received/ }).waitFor();
     assert.deepEqual(qrRequests, []);
   } finally {
     await browser.close();

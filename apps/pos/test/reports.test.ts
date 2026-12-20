@@ -9,7 +9,65 @@ const store = { name: 'North counter', proxy: '91234567', registered: 'yes' };
 const issuer = 'https://identity.example';
 const dates = 'from=2026-07-06&to=2026-07-06';
 const csvHeader =
-  'reference,description,amount_sgd,status,billed_at,confirmed_at,created_by,confirmed_by,voided_by\r\n';
+  'reference,description,amount_sgd,status,billed_at,confirmed_at,created_by,confirmed_by,voided_by,payment_method\r\n';
+
+test.skipIf(!testDatabaseUrl)(
+  'reports and CSV include Cash and PayNow using the existing totals and status filters',
+  async (t) => {
+    const pool = await testDatabase(t);
+    const repo = new PosRepository(pool);
+    const app = await httpApp(t, repo, undefined, true);
+    const session = await app.signIn('cashier');
+    assert.equal((await app.post('/shops/new', store, session)).status, 303);
+    const account = await repo.account(issuer, 'cashier');
+    const [shop] = await repo.shops(account);
+    assert.ok(shop);
+    const cash = await app.post(
+      '/payments/cash',
+      { shop: shop.id, submission: randomUUID(), amount: '7.50', description: 'Cash order' },
+      session
+    );
+    const paynow = await app.post(
+      '/payments',
+      { shop: shop.id, submission: randomUUID(), amount: '12.50', description: 'QR order' },
+      session
+    );
+    assert.equal(cash.status, 303);
+    assert.equal(paynow.status, 303);
+    const other = await repo.createShop(account, {
+      display_name: 'Other shop',
+      proxy_type: 'mobile',
+      proxy_value: '+6591234567',
+    });
+    await repo.issue({ account, shopId: other.id }, randomUUID(), 300, 'Other shop sale', 'cash');
+    await pool.query(
+      `UPDATE payments SET created_at = $1,
+         received_at = CASE WHEN payment_method = 'cash' THEN $1::timestamptz ELSE received_at END`,
+      ['2026-07-06T05:00:00Z']
+    );
+    const url = `/reports?shop=${shop.id}&${dates}`;
+    const page = await (await app.get(url, session)).text();
+    assert.match(page, /<dt>Total billed<\/dt><dd>SGD 20\.00/);
+    assert.match(page, /<dt>Total confirmed<\/dt><dd>SGD 7\.50/);
+    const rows = page.split('</tr>');
+    assert.match(rows.find((row) => row.includes('Cash order')) ?? '', /<td>Cash<\/td>/);
+    assert.match(rows.find((row) => row.includes('QR order')) ?? '', /<td>PayNow<\/td>/);
+    assert.doesNotMatch(page, /Other shop sale/);
+    const confirmed = await (await app.get(`${url}&status=confirmed`, session)).text();
+    assert.match(confirmed, /Cash order/);
+    assert.doesNotMatch(confirmed, /QR order|Other shop sale/);
+    assert.match(confirmed, /<dt>Total billed<\/dt><dd>SGD 20\.00/);
+
+    const exportUrl = url.replace('/reports?', '/reports.csv?');
+    const csv = await (await app.get(exportUrl, session)).text();
+    assert.ok(csv.startsWith(csvHeader));
+    assert.match(csv, /,Cash order,7\.50,confirmed,[^\r\n]+,cash\r\n/);
+    assert.match(csv, /,QR order,12\.50,pending,[^\r\n]+,paynow\r\n/);
+    const cashCsv = await (await app.get(`${exportUrl}&status=confirmed`, session)).text();
+    assert.match(cashCsv, /Cash order/);
+    assert.doesNotMatch(cashCsv, /QR order|Other shop sale/);
+  }
+);
 
 test.skipIf(!testDatabaseUrl)(
   'reports respect sign-in, the active shop and current membership',

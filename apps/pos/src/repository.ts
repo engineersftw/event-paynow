@@ -7,6 +7,7 @@ import {
 } from '@event-paynow/paynow-qr';
 import type { Pool, PoolClient } from 'pg';
 import type { ReportQuery, ReportRow, ShopReport } from './report';
+import type { PaymentMethod } from './schema';
 
 export type Store = { display_name: string; proxy_type: ProxyType; proxy_value: string };
 export type Shop = Store & { id: string };
@@ -33,21 +34,22 @@ export type Payment = {
   merchant_name: string;
   proxy_type: ProxyType;
   proxy_value: string;
-  payload: string;
   created_at: Date;
-  status: 'pending' | 'received' | 'voided';
   received_at: Date | null;
   received_by: string | null;
   voided_at: Date | null;
   created_by: string | null;
   voided_by: string | null;
-};
+} & (
+  | { payment_method: 'paynow'; payload: string; status: 'pending' | 'received' | 'voided' }
+  | { payment_method: 'cash'; payload: null; status: 'received' }
+);
 type RemoveResult = 'removed' | 'missing' | 'last';
 export type LoginAttempt = { state: string; nonce: string; verifier: string };
 
 const hash = (token: string) => createHash('sha256').update(token).digest('hex');
 
-const reportColumns = `p.reference, p.description, p.amount_cents, p.status, p.created_at, p.received_at,
+const reportColumns = `p.reference, p.description, p.amount_cents, p.status, p.created_at, p.received_at, p.payment_method,
   p.created_by, ca.name AS created_by_name, ca.email AS created_by_email,
   p.received_by AS confirmed_by, ra.name AS confirmed_by_name, ra.email AS confirmed_by_email,
   p.voided_by, va.name AS voided_by_name, va.email AS voided_by_email`;
@@ -461,7 +463,13 @@ export class PosRepository {
     }
   }
 
-  async issue(scope: Scope, submission: string, amount: number, description: string | null = null) {
+  async issue(
+    scope: Scope,
+    submission: string,
+    amount: number,
+    description: string | null = null,
+    paymentMethod: PaymentMethod = 'paynow'
+  ) {
     const store =
       typeof scope === 'string'
         ? await this.store(scope)
@@ -469,11 +477,14 @@ export class PosRepository {
     if (!store) return undefined;
     for (let attempt = 0; attempt < 5; attempt++) {
       const ref = generateRef();
-      const payload = paymentPayload(store, ref, amount);
+      const payload = paymentMethod === 'paynow' ? paymentPayload(store, ref, amount) : null;
       const { rows } = await this.db.query<Payment>(
         `INSERT INTO payments
-          (reference, ${scopeColumn(scope)}, submission_id, amount_cents, merchant_name, proxy_type, proxy_value, payload, description, created_by)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+          (reference, ${scopeColumn(scope)}, submission_id, amount_cents, merchant_name, proxy_type,
+           proxy_value, payload, description, created_by, payment_method, status, received_at, received_by)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12,
+                 CASE WHEN $11 = 'cash' THEN now() END,
+                 CASE WHEN $11 = 'cash' THEN $10::uuid END)
          ON CONFLICT DO NOTHING RETURNING *`,
         [
           ref,
@@ -486,6 +497,8 @@ export class PosRepository {
           payload,
           description,
           actor(scope),
+          paymentMethod,
+          paymentMethod === 'cash' ? 'received' : 'pending',
         ]
       );
       if (rows[0]) return rows[0];

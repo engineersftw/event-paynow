@@ -19,6 +19,7 @@ test('explains checkout and offers keyboard-accessible sign-in on a narrow scree
   const html = await signedOut.text();
   expect(html).toContain('fixed-amount QR');
   expect(html).toContain('Check the credit in your banking app');
+  expect(html).toContain('select Record cash received after taking the money');
   expect(html).toContain('download CSV reports');
   expect(html).toContain('href="/auth/google"');
 
@@ -48,6 +49,7 @@ test('explains checkout and offers keyboard-accessible sign-in on a narrow scree
     await page.getByRole('button', { name: '简体中文' }).click();
     await page.getByRole('heading', { name: '在柜台使用 PayNow 收款' }).waitFor();
     expect(await page.locator('html').getAttribute('lang')).toBe('zh-Hans-SG');
+    expect(await page.getByText(/收到现金后，选择「记录现金收款」/).isVisible()).toBe(true);
     expect(
       await page.getByRole('link', { name: '使用 Google 账号登录' }).getAttribute('href')
     ).toBe('/auth/google');
@@ -81,7 +83,9 @@ test('the raw landing HTML publishes social metadata using the configured origin
   expect(head).toContain(
     'property="og:title" content="Accept PayNow at your counter · PayNow POS"'
   );
-  expect(head).toContain('property="og:description" content="Create a PayNow QR for each sale');
+  expect(head).toContain(
+    'property="og:description" content="Generate PayNow QRs or record cash sales'
+  );
   expect(head).toContain('property="og:type" content="website"');
   expect(head).toContain('property="og:site_name" content="PayNow POS"');
   expect(head).toContain('property="og:locale" content="en_SG"');
