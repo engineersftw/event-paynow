@@ -107,7 +107,7 @@ const english = {
   shopUnavailable: 'Shop unavailable.',
   recipientName: 'Name shown to payers',
   recipientHelp:
-    'Payers see this under the QR code and are asked to check it before paying. Use the name they expect, such as your business name.',
+    'Enter the name your bank has on record for this PayNow number or UEN. Payers see it under the QR code and compare it with their banking app, which may hide some letters of an individual’s name with X.',
   invalidRecipient: 'Enter the name shown to payers, up to 80 characters.',
   recipientMissing: 'Add the name shown to payers so customers can check who they are paying.',
   recipientMissingLink: 'Open Store settings',
@@ -283,7 +283,7 @@ export const messages: Record<Locale, typeof english> = {
     shopUnavailable: '无法访问该店铺。',
     recipientName: '向付款人显示的名称',
     recipientHelp:
-      '付款人会在二维码下方看到此名称，并被提醒在付款前核对。请使用顾客熟悉的名称，例如您的商家名称。',
+      '请填写银行记录中与此 PayNow 号码或 UEN 对应的名称。付款人会在二维码下方看到它，并与其银行应用中显示的名称核对；银行应用可能会用 X 隐藏个人姓名中的部分字母。',
     invalidRecipient: '请输入向付款人显示的名称，最多 80 个字符。',
     recipientMissing: '请添加向付款人显示的名称，方便顾客核对收款方。',
     recipientMissingLink: '打开店铺设置',
