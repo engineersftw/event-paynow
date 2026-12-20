@@ -10,6 +10,7 @@ import type { ReportQuery, ReportRow, ShopReport } from './report';
 
 export type Store = { display_name: string; proxy_type: ProxyType; proxy_value: string };
 export type Shop = Store & { id: string };
+export type Person = { name: string | null; email: string | null };
 export type Member = {
   id: string;
   name: string | null;
@@ -38,14 +39,21 @@ export type Payment = {
   received_at: Date | null;
   received_by: string | null;
   voided_at: Date | null;
+  created_by: string | null;
+  voided_by: string | null;
 };
 type RemoveResult = 'removed' | 'missing' | 'last';
 export type LoginAttempt = { state: string; nonce: string; verifier: string };
 
 const hash = (token: string) => createHash('sha256').update(token).digest('hex');
 
-const reportColumns =
-  'p.reference, p.description, p.amount_cents, p.status, p.created_at, p.received_at';
+const reportColumns = `p.reference, p.description, p.amount_cents, p.status, p.created_at, p.received_at,
+  p.created_by, ca.name AS created_by_name, ca.email AS created_by_email,
+  p.received_by AS confirmed_by, ra.name AS confirmed_by_name, ra.email AS confirmed_by_email,
+  p.voided_by, va.name AS voided_by_name, va.email AS voided_by_email`;
+const reportPeople = `LEFT JOIN accounts ca ON ca.id = p.created_by
+  LEFT JOIN accounts ra ON ra.id = p.received_by
+  LEFT JOIN accounts va ON va.id = p.voided_by`;
 const reportShop = `SELECT s.active_shop_id AS shop_id FROM sessions s
   JOIN shop_members m ON m.account_id = s.account_id AND m.shop_id = s.active_shop_id
   WHERE s.token_hash = $1 AND s.active_shop_id = $2 AND s.expires_at > now()`;
@@ -171,6 +179,17 @@ export class PosRepository {
       return 'removed';
     };
     return this.db === this.pool ? this.transaction(work) : work(this);
+  }
+
+  async actors(ids: string[]) {
+    const people = new Map<string, Person>();
+    if (ids.length === 0) return people;
+    const { rows } = await this.db.query<Person & { id: string }>(
+      'SELECT id, name, email FROM accounts WHERE id = ANY($1::uuid[])',
+      [ids]
+    );
+    for (const { id, ...person } of rows) people.set(id, person);
+    return people;
   }
 
   async createInvitation(account: string, shop: string, token: string) {
@@ -385,7 +404,7 @@ export class PosRepository {
        ) paging
        LEFT JOIN LATERAL (
          SELECT ${reportColumns}
-         FROM payments p
+         FROM payments p ${reportPeople}
          WHERE p.shop_id = authorized.shop_id AND ${reportRange} AND ${reportStatus}
          ORDER BY ${reportOrder(query)}
          LIMIT $7 OFFSET ((paging.page::bigint - 1) * $7)
@@ -421,6 +440,7 @@ export class PosRepository {
         `DECLARE report_export NO SCROLL CURSOR FOR
          SELECT ${reportColumns} FROM payments p
          JOIN (${reportShop}) authorized ON authorized.shop_id = p.shop_id
+         ${reportPeople}
          WHERE ${reportRange} AND ${reportStatus}
          ORDER BY ${reportOrder(query)}`,
         parameters
@@ -452,8 +472,8 @@ export class PosRepository {
       const payload = paymentPayload(store, ref, amount);
       const { rows } = await this.db.query<Payment>(
         `INSERT INTO payments
-          (reference, ${scopeColumn(scope)}, submission_id, amount_cents, merchant_name, proxy_type, proxy_value, payload, description)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+          (reference, ${scopeColumn(scope)}, submission_id, amount_cents, merchant_name, proxy_type, proxy_value, payload, description, created_by)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
          ON CONFLICT DO NOTHING RETURNING *`,
         [
           ref,
@@ -465,6 +485,7 @@ export class PosRepository {
           store.proxy_value,
           payload,
           description,
+          actor(scope),
         ]
       );
       if (rows[0]) return rows[0];
@@ -504,9 +525,9 @@ export class PosRepository {
 
   async voidPayment(scope: Scope, reference: string, revision: number) {
     const { rows } = await this.db.query<Payment>(
-      `UPDATE payments SET status = 'voided', voided_at = now(), revision = revision + 1
+      `UPDATE payments SET status = 'voided', voided_at = now(), voided_by = $4, revision = revision + 1
        WHERE ${scopeColumn(scope)} = $1 AND reference = $2 AND revision = $3 AND status = 'pending' RETURNING *`,
-      [scopeId(scope), reference, revision]
+      [scopeId(scope), reference, revision, actor(scope)]
     );
     return rows[0];
   }

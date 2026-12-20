@@ -21,7 +21,29 @@ export type ReportQuery = {
 export type ReportRow = Pick<
   Payment,
   'reference' | 'description' | 'amount_cents' | 'status' | 'created_at' | 'received_at'
->;
+> & {
+  // Account ids plus the stored profile of each person, null when nobody is recorded.
+  created_by: string | null;
+  created_by_name: string | null;
+  created_by_email: string | null;
+  confirmed_by: string | null;
+  confirmed_by_name: string | null;
+  confirmed_by_email: string | null;
+  voided_by: string | null;
+  voided_by_name: string | null;
+  voided_by_email: string | null;
+};
+
+/** Who acted, or null when nobody is recorded. `emails` is false for files that leave the app. */
+export function reportPerson(
+  row: ReportRow,
+  role: 'created' | 'confirmed' | 'voided',
+  emails: boolean,
+  unnamed: string
+) {
+  if (!row[`${role}_by`]) return null;
+  return row[`${role}_by_name`] ?? (emails ? row[`${role}_by_email`] : null) ?? unnamed;
+}
 
 export type ShopReport = {
   billed: bigint;

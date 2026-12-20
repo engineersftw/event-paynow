@@ -127,6 +127,9 @@ test.skipIf(!testDatabaseUrl)(
       originals.rows.map((row) => ({
         ...row,
         shop_id: shop.id,
+        // Sales made before creators were recorded keep them unknown.
+        created_by: null,
+        voided_by: null,
       }))
     );
     await expect(

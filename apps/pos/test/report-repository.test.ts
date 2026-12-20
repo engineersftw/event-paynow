@@ -107,3 +107,53 @@ test.skipIf(!testDatabaseUrl)(
     assert.deepEqual(references, references.toSorted());
   }
 );
+
+test.skipIf(!testDatabaseUrl)(
+  'report rows carry who created, confirmed and voided each sale',
+  async (t) => {
+    const pool = await testDatabase(t);
+    const repo = new PosRepository(pool);
+    const ann = await repo.account('issuer', 'ann', { name: 'Ann', email: 'ann@example.com' });
+    const bob = await repo.account('issuer', 'bob', { email: 'bob@example.com' });
+    const shop = await repo.createShop(ann, store);
+    await pool.query('INSERT INTO shop_members (shop_id, account_id) VALUES ($1, $2)', [
+      shop.id,
+      bob,
+    ]);
+    const token = 'people-session';
+    await repo.saveSession(token, ann, new Date(Date.now() + 60_000));
+    await repo.selectShop(token, shop.id);
+    const byAnn = { shopId: shop.id, account: ann };
+    const byBob = { shopId: shop.id, account: bob };
+    const sale = (await repo.issue(byAnn, randomUUID(), 700))!;
+    await repo.receive(byBob, sale.reference, sale.revision);
+    const gone = (await repo.issue(byBob, randomUUID(), 300))!;
+    await repo.voidPayment(byAnn, gone.reference, gone.revision);
+    const old = (await repo.issue(byAnn, randomUUID(), 100))!;
+    await pool.query('UPDATE payments SET created_by = NULL WHERE reference = $1', [old.reference]);
+
+    const query = parseReportQuery({
+      from: '2000-01-01',
+      to: '2099-12-31',
+      sort: 'reference',
+      direction: 'asc',
+    })!;
+    const report = (await repo.report(token, shop.id, query))!;
+    const row = (reference: string) => report.rows.find((r) => r.reference === reference)!;
+    assert.deepEqual(
+      [row(sale.reference).created_by_name, row(sale.reference).confirmed_by_email],
+      ['Ann', 'bob@example.com']
+    );
+    assert.equal(row(sale.reference).voided_by, null);
+    assert.equal(row(gone.reference).voided_by_name, 'Ann');
+    assert.equal(row(old.reference).created_by, null);
+    // Totals and paging are unchanged by the extra columns.
+    assert.deepEqual([report.billed, report.confirmed, report.count], [800n, 700n, 3]);
+
+    const batches: string[] = [];
+    for await (const rows of repo.reportBatches(token, shop.id, query)) {
+      for (const r of rows ?? []) batches.push(r.reference);
+    }
+    assert.equal(new Set(batches).size, 3);
+  }
+);

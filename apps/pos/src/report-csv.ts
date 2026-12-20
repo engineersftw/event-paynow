@@ -1,6 +1,7 @@
-import { type ReportRow, reportAmount } from './report';
+import { type ReportRow, reportAmount, reportPerson } from './report';
 
-export const reportCsvHeader = 'reference,description,amount_sgd,status,billed_at,confirmed_at\r\n';
+export const reportCsvHeader =
+  'reference,description,amount_sgd,status,billed_at,confirmed_at,created_by,confirmed_by,voided_by\r\n';
 
 const singaporeTimestamp = new Intl.DateTimeFormat('en-GB', {
   timeZone: 'Asia/Singapore',
@@ -35,6 +36,10 @@ export function reportCsvRow(row: ReportRow) {
     row.status === 'received' ? 'confirmed' : row.status,
     csvTimestamp(row.created_at),
     row.received_at ? csvTimestamp(row.received_at) : '',
+    // Names only: the file can leave the app, so emails are never written.
+    ...(['created', 'confirmed', 'voided'] as const).map((role) =>
+      csvDescription(reportPerson(row, role, false, 'Shopkeeper') ?? '')
+    ),
   ];
   return `${fields.join(',')}\r\n`;
 }

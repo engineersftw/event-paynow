@@ -7,7 +7,7 @@ import type { IdentityProvider } from './identity';
 import { isLocale, type Locale, localeFromPreference, messages } from './locale';
 import { parseReportQuery, reportPath } from './report';
 import { reportCsvHeader, reportCsvRow } from './report-csv';
-import type { Payment, PosRepository, Shop } from './repository';
+import type { Payment, Person, PosRepository, Shop } from './repository';
 import {
   checkoutPage,
   inviteLandingPage,
@@ -104,7 +104,7 @@ async function paymentQrPng(payload: string) {
 async function sendPaymentPage(
   response: Response,
   payment: Payment,
-  options?: { error?: string; editAmount?: string }
+  options?: { error?: string; editAmount?: string; people?: Map<string, Person> }
 ) {
   let qrImage: string | undefined;
   if (payment.status === 'pending') {
@@ -290,6 +290,20 @@ export function createApp(
         )
       );
   });
+
+  async function showPayment(
+    response: Response,
+    payment: Payment,
+    options?: { error?: string; editAmount?: string }
+  ) {
+    const ids = [payment.created_by, payment.received_by, payment.voided_by].filter(
+      (id): id is string => !!id
+    );
+    return sendPaymentPage(response, payment, {
+      ...options,
+      people: await repository.actors(ids),
+    });
+  }
 
   const shopError = (response: Response) =>
     requestError(response, 409, messages[requestLocale(response)].shopChanged);
@@ -647,7 +661,7 @@ export function createApp(
 
   const conflict = (response: Response, payment: Payment | undefined) => {
     if (!payment) return notFound(response);
-    return sendPaymentPage(response.status(409), payment, {
+    return showPayment(response.status(409), payment, {
       error: messages[requestLocale(response)].paymentConflict,
     });
   };
@@ -688,7 +702,7 @@ export function createApp(
       }
       return notFound(response);
     }
-    return sendPaymentPage(response, payment);
+    return showPayment(response, payment);
   });
 
   app.get('/payments/:reference/qr.png', async (request, response) => {
@@ -712,7 +726,7 @@ export function createApp(
     const input = formValue(request, 'amount');
     const amount = parseAmount(input);
     if (!amount) {
-      return sendPaymentPage(response.status(422), payment, {
+      return showPayment(response.status(422), payment, {
         error: messages[requestLocale(response)].invalidAmount,
         editAmount: input,
       });

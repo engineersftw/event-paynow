@@ -8,7 +8,8 @@ import { httpApp } from './http';
 const store = { name: 'North counter', proxy: '91234567', registered: 'yes' };
 const issuer = 'https://identity.example';
 const dates = 'from=2026-07-06&to=2026-07-06';
-const csvHeader = 'reference,description,amount_sgd,status,billed_at,confirmed_at\r\n';
+const csvHeader =
+  'reference,description,amount_sgd,status,billed_at,confirmed_at,created_by,confirmed_by,voided_by\r\n';
 
 test.skipIf(!testDatabaseUrl)(
   'reports respect sign-in, the active shop and current membership',
@@ -118,6 +119,10 @@ test.skipIf(!testDatabaseUrl)(
     assert.equal(first.match(/<tr><td>/g)?.length, 100);
     assert.match(first, /<option value="100" selected>100/);
     assert.match(first, /aria-sort="descending"/);
+    assert.match(
+      first,
+      /<th scope="col">Created by<\/th><th scope="col">Confirmed by<\/th><th scope="col">Voided by<\/th>/
+    );
     assert.match(first, /SGD 750\.00/);
     const next = first.match(/href="([^"]+)" rel="next"/)?.[1]?.replaceAll('&amp;', '&');
     assert.ok(next);
