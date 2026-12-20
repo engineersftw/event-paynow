@@ -163,14 +163,16 @@ test.skipIf(!testDatabaseUrl)(
       await page.getByRole('heading', { name: details.name }).waitFor();
       assert.equal(page.url(), `${app.origin}/invite`);
       assert.equal(await repo.shop(colleague, shop.id), undefined);
+      await page.locator('.language-menu summary').click();
       await page.getByRole('button', { name: '简体中文' }).click();
       await page.getByRole('button', { name: '接受邀请' }).click();
-      await page.getByRole('link', { name: '切换店铺: Shared counter' }).waitFor();
+      await page.locator('.active-shop', { hasText: 'Shared counter' }).waitFor();
       assert.equal(await page.getByRole('link', { name: /SGD 9.90/ }).count(), 0);
       await page.getByRole('link', { name: /SGD 12.50/ }).click();
       await page.getByRole('img', { name: /支付 SGD 12.50/ }).waitFor();
       await page.getByRole('button', { name: '标记为已收款' }).click();
       await page.getByText('已收款', { exact: true }).waitFor();
+      await page.locator('.language-menu summary').click();
       await page.getByRole('button', { name: 'English' }).click();
       await page.getByText('Received', { exact: true }).waitFor();
       const recorded = await repo.payment(

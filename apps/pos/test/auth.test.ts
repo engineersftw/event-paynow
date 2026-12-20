@@ -22,6 +22,9 @@ test.skipIf(!testDatabaseUrl)(
     const first = await app.signIn('owner');
     const second = await app.signIn('owner');
     assert.equal((await pool.query('SELECT id FROM accounts')).rowCount, 1);
+    assert.deepEqual((await pool.query('SELECT name, email FROM accounts')).rows, [
+      { name: 'User owner', email: 'owner@example.com' },
+    ]);
     assert.equal(
       (await app.post('/auth/sign-out', {}, first, 'https://other.example')).status,
       403

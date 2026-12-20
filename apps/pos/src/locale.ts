@@ -3,6 +3,11 @@ export const languageNames = {
   'zh-Hans-SG': '简体中文',
 };
 
+export const languageShort: Record<keyof typeof languageNames, string> = {
+  'en-SG': 'EN',
+  'zh-Hans-SG': '中',
+};
+
 export type Locale = keyof typeof languageNames;
 export const defaultLocale = 'en-SG';
 
@@ -25,6 +30,17 @@ const english = {
   storeSettings: 'Store settings',
   createShop: 'Create a shop',
   inviteMember: 'Invite a shopkeeper',
+  shopkeepers: 'Shopkeepers',
+  you: 'You',
+  unnamedShopkeeper: 'Shopkeeper',
+  joinedOn: (date: string) => `Joined ${date}`,
+  removeShopkeeper: 'Remove',
+  leaveShop: 'Leave shop',
+  cancel: 'Cancel',
+  removeConfirm: (name: string, shop: string) =>
+    `Remove ${name} from ${shop}? They lose access to this shop at once.`,
+  leaveConfirm: (shop: string) => `Leave ${shop}? You lose access to this shop at once.`,
+  lastShopkeeper: 'A shop must keep at least one shopkeeper.',
   createInvite: 'Create invite link',
   inviteLink: 'Invite link',
   inviteHelp:
@@ -107,6 +123,17 @@ export const messages: Record<Locale, typeof english> = {
     storeSettings: '店铺设置',
     createShop: '创建店铺',
     inviteMember: '邀请店铺成员',
+    shopkeepers: '店铺成员',
+    you: '你',
+    unnamedShopkeeper: '店铺成员',
+    joinedOn: (date: string) => `加入于 ${date}`,
+    removeShopkeeper: '移除',
+    leaveShop: '退出店铺',
+    cancel: '取消',
+    removeConfirm: (name: string, shop: string) =>
+      `要将 ${name} 从 ${shop} 中移除吗？对方将立即失去此店铺的访问权限。`,
+    leaveConfirm: (shop: string) => `要退出 ${shop} 吗？你将立即失去此店铺的访问权限。`,
+    lastShopkeeper: '店铺至少需要保留一名成员。',
     createInvite: '创建邀请链接',
     inviteLink: '邀请链接',
     inviteHelp:

@@ -33,8 +33,8 @@ test.skipIf(!testDatabaseUrl)(
     const picker = await (await app.get('/', selection)).text();
     assert.match(picker, /Choose a shop/);
     assert.match(picker, /South counter/);
-    assert.match(await (await app.get('/', owner)).text(), /Switch shop: South counter/);
-    assert.match(await (await app.get('/', fresh)).text(), /Switch shop: North counter/);
+    assert.match(await (await app.get('/', owner)).text(), /class="active-shop">South counter/);
+    assert.match(await (await app.get('/', fresh)).text(), /class="active-shop">North counter/);
 
     const submission = randomUUID();
     const northForm = { shop: north.id, submission, amount: '12.50', description: 'North sale' };
@@ -100,6 +100,7 @@ test.skipIf(!testDatabaseUrl)(
       const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
       page.setDefaultTimeout(8000);
       await page.goto(app.origin);
+      await page.locator('.language-menu summary').click();
       await page.getByRole('button', { name: '简体中文' }).click();
       await page.getByRole('link', { name: '使用 Google 账号登录' }).click();
       for (const name of ['North counter', 'South counter']) {
@@ -108,12 +109,12 @@ test.skipIf(!testDatabaseUrl)(
         await page.getByLabel('PayNow 企业注册编号（UEN）或新加坡手机号码').fill('91234567');
         await page.getByRole('checkbox').check();
         await page.getByRole('button', { name: '保存店铺设置' }).click();
-        await page.getByRole('link', { name: `切换店铺: ${name}` }).click();
+        await page.getByRole('link', { name: '切换店铺' }).click();
         if (name === 'North counter') await page.getByRole('link', { name: '创建店铺' }).click();
       }
       await page.getByRole('button', { name: 'North counter' }).click();
       await page.reload();
-      await page.getByRole('link', { name: '切换店铺: North counter' }).waitFor();
+      await page.locator('.active-shop', { hasText: 'North counter' }).waitFor();
       assert.equal(await page.locator('html').getAttribute('lang'), 'zh-Hans-SG');
     } finally {
       await browser.close();
@@ -191,5 +192,115 @@ test.skipIf(!testDatabaseUrl)(
     );
     assert.match(await (await app.get(voided, first)).text(), /Voided/);
     assert.equal((await app.get(`${voided}/qr.png`, first)).status, 404);
+  }
+);
+
+test.skipIf(!testDatabaseUrl)(
+  'the 320 px header uses the language dropdown and a separate switch control',
+  async (t) => {
+    const repo = new PosRepository(await testDatabase(t));
+    const app = await httpApp(t, repo, '/mock-google', true);
+    const founder = await app.signIn('founder');
+    assert.equal((await app.post('/shops/new', store, founder)).status, 303);
+    const html = await (await app.get('/', founder)).text();
+    assert.match(html, /<summary[^>]*>.*<span>EN<\/span>/s);
+    assert.doesNotMatch(html, /href="\/shop\/invite"/);
+    assert.match(html, /<span class="active-shop">North counter<\/span>/);
+    assert.match(html, /class="switch-shop" href="\/shops"/);
+
+    const browser = await chromium.launch();
+    try {
+      const page = await browser.newPage({ viewport: { width: 320, height: 640 } });
+      page.setDefaultTimeout(8000);
+      await page.goto(app.origin);
+      await page.getByRole('link', { name: 'Continue with Google' }).click();
+      for (const name of ['North counter', 'South counter']) {
+        await page.getByLabel('Store name').fill(name);
+        await page.getByLabel('PayNow UEN or Singapore mobile number').fill('91234567');
+        await page.getByRole('checkbox').check();
+        await page.getByRole('button', { name: 'Save store' }).click();
+        await page.getByRole('link', { name: 'Switch shop' }).click();
+        if (name === 'North counter')
+          await page.getByRole('link', { name: 'Create a shop' }).click();
+      }
+      const header = await page.locator('header').boundingBox();
+      assert.ok(header && header.height < 170, `header is ${header?.height}px tall`);
+      assert.ok(await page.evaluate(() => document.body.scrollWidth <= window.innerWidth));
+      const buttons = await page.locator('.shop-choice').all();
+      assert.equal(buttons.length, 2);
+      const boxes = await Promise.all(buttons.map((button) => button.boundingBox()));
+      assert.ok(boxes.every((box) => box && box.height >= 44));
+      assert.ok(boxes[1]!.y - (boxes[0]!.y + boxes[0]!.height) >= 8);
+      await page.locator('.language-menu summary').click();
+      await page.getByRole('button', { name: '简体中文' }).click();
+      assert.equal(await page.locator('.language-menu summary span').textContent(), '中');
+    } finally {
+      await browser.close();
+    }
+  }
+);
+
+test.skipIf(!testDatabaseUrl)(
+  'store settings list shopkeepers, hold the invite action, and manage removal and leaving',
+  async (t) => {
+    const pool = await testDatabase(t);
+    const repo = new PosRepository(pool);
+    const app = await httpApp(t, repo, undefined, true);
+    const first = await app.signIn('founder');
+    const second = await app.signIn('colleague');
+    assert.equal((await app.post('/shops/new', store, first)).status, 303);
+    const founder = await repo.account(issuer, 'founder');
+    const colleague = await repo.account(issuer, 'colleague');
+    const [shop] = await repo.shops(founder);
+    assert.ok(shop);
+    await pool.query('INSERT INTO shop_members (shop_id, account_id) VALUES ($1, $2)', [
+      shop.id,
+      colleague,
+    ]);
+    await app.post('/shops/select', { shop: shop.id }, second);
+
+    const settings = await (await app.get('/store', first)).text();
+    assert.match(settings, /Shopkeepers/);
+    assert.match(settings, /User founder/);
+    assert.match(settings, /colleague@example\.com/);
+    assert.match(settings, /badge you">You</);
+    assert.match(settings, /Invite a shopkeeper/);
+    assert.match(settings, /Create invite link/);
+    assert.equal((await app.get('/shop/invite', first)).headers.get('location'), '/store');
+
+    const confirm = await app.get(`/store/members/${colleague}/remove`, first);
+    assert.match(await confirm.text(), /Remove User colleague from North counter\?/);
+    assert.match(
+      await (await app.get(`/store/members/${founder}/remove`, first)).text(),
+      /Leave North counter\?/
+    );
+    // A form rendered for another shop is refused and removes nobody.
+    assert.equal(
+      (await app.post(`/store/members/${colleague}/remove`, { shop: randomUUID() }, first)).status,
+      409
+    );
+    assert.equal((await repo.members(shop.id)).length, 2);
+
+    const removed = await app.post(`/store/members/${colleague}/remove`, { shop: shop.id }, first);
+    assert.equal(removed.headers.get('location'), '/store');
+    assert.equal(await repo.shop(colleague, shop.id), undefined);
+    assert.equal((await app.get('/store', second)).headers.get('location'), '/');
+
+    // The last member cannot be removed or leave, even with a forged request.
+    const last = await app.post(`/store/members/${founder}/remove`, { shop: shop.id }, first);
+    assert.equal(last.status, 409);
+    assert.equal((await repo.members(shop.id)).length, 1);
+    const alone = await (await app.get('/store', first)).text();
+    assert.doesNotMatch(alone, /\/remove"/);
+
+    // Leaving moves a member out and back to their other shops.
+    await pool.query('INSERT INTO shop_members (shop_id, account_id) VALUES ($1, $2)', [
+      shop.id,
+      colleague,
+    ]);
+    await app.post('/shops/select', { shop: shop.id }, second);
+    const left = await app.post(`/store/members/${colleague}/remove`, { shop: shop.id }, second);
+    assert.equal(left.headers.get('location'), '/');
+    assert.equal(await repo.shop(colleague, shop.id), undefined);
   }
 );

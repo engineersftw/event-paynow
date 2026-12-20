@@ -18,6 +18,8 @@ export const accounts = pgTable(
     id: uuid('id').primaryKey(),
     issuer: text('issuer').notNull(),
     subject: text('subject').notNull(),
+    name: text('name'),
+    email: text('email'),
   },
   (table) => [unique('accounts_issuer_subject_key').on(table.issuer, table.subject)]
 );
@@ -87,6 +89,7 @@ export const shopMembers = pgTable(
     accountId: uuid('account_id')
       .notNull()
       .references(() => accounts.id),
+    joinedAt: timestamp('joined_at', { withTimezone: true }).defaultNow(),
   },
   (table) => [
     primaryKey({ columns: [table.shopId, table.accountId] }),
@@ -142,11 +145,6 @@ export const payments = pgTable(
       columns: [table.shopId],
       foreignColumns: [stores.id],
       name: 'payments_shop_id_fkey',
-    }),
-    foreignKey({
-      columns: [table.shopId, table.receivedBy],
-      foreignColumns: [shopMembers.shopId, shopMembers.accountId],
-      name: 'payments_shop_receiver_fkey',
     }),
     unique('payments_shop_id_submission_id_key').on(table.shopId, table.submissionId),
     unique('payments_owner_id_submission_id_key').on(table.ownerId, table.submissionId),
