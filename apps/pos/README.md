@@ -19,13 +19,17 @@ To share the selected shop, open **Store settings**, choose **Create invite link
 
 **Store settings** also lists the shop's shopkeepers with their Google name, email and join date (a shopkeeper who has not signed in since the profile fields were added shows as "Shopkeeper"). Any member can remove another member, and any member can leave. The last member cannot be removed and cannot leave. A removed member loses access at once; payments they recorded stay in the history.
 
+## Who created, confirmed and voided a sale
+
+The payment page shows **Created by**, **Received by** and **Voided by** to the shop's members, using the person's Google name, else their email, else "Shopkeeper". The report table has the same three columns. Sales made before creators were recorded show no creator, and a line or cell stays empty when nobody is recorded. Who edited an amount is not recorded.
+
 ## Report on shop transactions
 
 With shared shops enabled, select **Reports** for the active shop. The report opens on today's transactions in Singapore time. Set **From** and **To** to include the first and last billing dates, and use **Status** to show pending, confirmed or voided transactions. Choose a sortable column heading to change the order. The table starts with 100 rows per page and also offers 25, 50 and 250.
 
 **Total billed** sums the current amounts of pending and received transactions. **Total confirmed** sums received transactions by their original billing date. A payment billed on Monday and confirmed on Tuesday adds to Monday's confirmed total. Status changes and amount edits can update historical totals. Both totals cover the selected dates regardless of the table status filter or page.
 
-Select **Download CSV** to export all matching transactions in the current sort order. The CSV includes the reference, description, SGD amount, status and billed and confirmation timestamps in Singapore time.
+Select **Download CSV** to export all matching transactions in the current sort order. The CSV includes the reference, description, SGD amount, status and billed and confirmation timestamps in Singapore time, then `created_by`, `confirmed_by` and `voided_by`. Those three columns hold the Google name only ("Shopkeeper" when a person has no stored name), never the email, because the file can leave the app.
 
 ## Local environment
 

@@ -304,3 +304,67 @@ test.skipIf(!testDatabaseUrl)(
     assert.equal(await repo.shop(colleague, shop.id), undefined);
   }
 );
+
+test.skipIf(!testDatabaseUrl)(
+  'the payment page shows who created, received and voided a sale',
+  async (t) => {
+    const pool = await testDatabase(t);
+    const repo = new PosRepository(pool);
+    const app = await httpApp(t, repo, undefined, true);
+    const first = await app.signIn('founder');
+    const second = await app.signIn('colleague');
+    assert.equal((await app.post('/shops/new', store, first)).status, 303);
+    const founder = await repo.account(issuer, 'founder');
+    const colleague = await repo.account(issuer, 'colleague');
+    const [shop] = await repo.shops(founder);
+    assert.ok(shop);
+    await pool.query('INSERT INTO shop_members (shop_id, account_id) VALUES ($1, $2)', [
+      shop.id,
+      colleague,
+    ]);
+    await app.post('/shops/select', { shop: shop.id }, second);
+    const page = (reference: string, cookie: string) =>
+      app.get(`/payments/${reference}`, cookie).then((response) => response.text());
+
+    // Created by the founder, received by the colleague.
+    const created = await app.post(
+      '/payments',
+      { amount: '12.50', submission: randomUUID(), shop: shop.id },
+      first
+    );
+    const received = created.headers.get('location')!.split('/').at(-1)!;
+    assert.match(await page(received, first), /Created by<\/dt><dd>User founder</);
+    assert.equal(
+      (await app.post(`/payments/${received}/receive`, { revision: '0', shop: shop.id }, second))
+        .status,
+      303
+    );
+    const done = await page(received, second);
+    assert.match(done, /Created by<\/dt><dd>User founder</);
+    assert.match(done, /Received by<\/dt><dd>User colleague</);
+    assert.doesNotMatch(done, /Voided by/);
+
+    // Created by the colleague (no name, only an email), voided by the founder.
+    await pool.query('UPDATE accounts SET name = NULL WHERE id = $1', [colleague]);
+    const sale = await app.post(
+      '/payments',
+      { amount: '5.00', submission: randomUUID(), shop: shop.id },
+      second
+    );
+    const voided = sale.headers.get('location')!.split('/').at(-1)!;
+    await app.post(`/payments/${voided}/void`, { revision: '0', shop: shop.id }, first);
+    const gone = await page(voided, first);
+    assert.match(gone, /Created by<\/dt><dd>colleague@example\.com</);
+    assert.match(gone, /Voided by<\/dt><dd>User founder</);
+
+    // No stored profile at all, and a sale made before creators were recorded.
+    await pool.query('UPDATE accounts SET email = NULL WHERE id = $1', [colleague]);
+    assert.match(await page(voided, first), /Created by<\/dt><dd>Shopkeeper</);
+    await pool.query('UPDATE payments SET created_by = NULL WHERE reference = $1', [received]);
+    assert.doesNotMatch(await page(received, first), /Created by/);
+
+    // Chinese labels, unchanged names.
+    const chinese = `${first}; pos_locale=zh-Hans-SG`;
+    assert.match(await page(voided, chinese), /作废人<\/dt><dd>User founder</);
+  }
+);

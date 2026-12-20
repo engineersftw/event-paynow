@@ -129,6 +129,8 @@ export const payments = pgTable(
     receivedAt: timestamp('received_at', { withTimezone: true }),
     receivedBy: uuid('received_by'),
     voidedAt: timestamp('voided_at', { withTimezone: true }),
+    createdBy: uuid('created_by'),
+    voidedBy: uuid('voided_by'),
   },
   (table) => [
     foreignKey({
@@ -140,6 +142,16 @@ export const payments = pgTable(
       columns: [table.receivedBy],
       foreignColumns: [accounts.id],
       name: 'payments_received_by_fkey',
+    }),
+    foreignKey({
+      columns: [table.createdBy],
+      foreignColumns: [accounts.id],
+      name: 'payments_created_by_fkey',
+    }),
+    foreignKey({
+      columns: [table.voidedBy],
+      foreignColumns: [accounts.id],
+      name: 'payments_voided_by_fkey',
     }),
     foreignKey({
       columns: [table.shopId],

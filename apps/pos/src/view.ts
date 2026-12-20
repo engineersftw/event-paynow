@@ -6,11 +6,12 @@ import {
   reportAmount,
   reportPageSizes,
   reportPath,
+  reportPerson,
   reportSorts,
   reportStatuses,
   type ShopReport,
 } from './report';
-import type { Member, Payment, Shop, Store } from './repository';
+import type { Member, Payment, Person, Shop, Store } from './repository';
 
 const entities: Record<string, string> = {
   '&': '&amp;',
@@ -322,7 +323,7 @@ export function reportPage(locale: Locale, shop: Shop, query: ReportQuery, repor
     const label = statuses[row.status === 'received' ? 'confirmed' : row.status];
     return `<tr><td>${time(row.created_at)}</td><td><a href="/payments/${row.reference}">${row.reference}</a></td>
 <td class="description">${escapeHtml(row.description ?? '')}</td><td class="report-money">${formatCents(row.amount_cents)}</td>
-<td><span class="badge ${row.status}">${label}</span></td><td>${row.received_at ? time(row.received_at) : '—'}</td></tr>`;
+<td><span class="badge ${row.status}">${label}</span></td><td>${row.received_at ? time(row.received_at) : '—'}</td>${(['created', 'confirmed', 'voided'] as const).map((role) => `<td>${escapeHtml(reportPerson(row, role, true, copy.unnamedShopkeeper) ?? '—')}</td>`).join('')}</tr>`;
   });
   const option = (value: string | number, label: string | number, selected: boolean) =>
     `<option value="${value}"${selected ? ' selected' : ''}>${label}</option>`;
@@ -347,7 +348,7 @@ ${shopField(shop)}<input type="hidden" name="sort" value="${sort}"><input type="
 ${
   rows.length
     ? `<div class="report-table" role="region" aria-labelledby="report-title" tabindex="0"><table>
-<thead><tr>${billed}${reference}<th scope="col">${copy.reportDescription}</th>${amount}${statusHeader}${confirmed}</tr></thead>
+<thead><tr>${billed}${reference}<th scope="col">${copy.reportDescription}</th>${amount}${statusHeader}${confirmed}<th scope="col">${copy.createdBy}</th><th scope="col">${copy.reportConfirmedBy}</th><th scope="col">${copy.voidedBy}</th></tr></thead>
 <tbody>${rows.join('')}</tbody></table></div>`
     : `<p>${copy.reportEmpty}</p>`
 }
@@ -374,8 +375,10 @@ export function paymentPage(
     editAmount,
     qrImage,
     shop,
+    people,
   }: {
     shop?: Shop | undefined;
+    people?: Map<string, Person> | undefined;
     error?: string;
     editAmount?: string;
     qrImage?: string | undefined;
@@ -385,6 +388,17 @@ export function paymentPage(
   const active = payment.status === 'pending';
   const reference = escapeHtml(payment.reference);
   const amount = formatCents(payment.amount_cents);
+  const who = (label: string, id: string | null) => {
+    const person = id ? people?.get(id) : undefined;
+    return person
+      ? `<dt>${label}</dt><dd>${escapeHtml(person.name ?? person.email ?? copy.unnamedShopkeeper)}</dd>`
+      : '';
+  };
+  const actors = [
+    who(copy.createdBy, payment.created_by),
+    who(copy.receivedBy, payment.received_by),
+    who(copy.voidedBy, payment.voided_by),
+  ].join('');
   const revision = `<input type="hidden" name="revision" value="${payment.revision}">${shopField(shop)}`;
   const qrSource = qrImage ?? `/payments/${payment.reference}/qr.png?revision=${payment.revision}`;
   return page(
@@ -397,6 +411,7 @@ export function paymentPage(
 <p class="reference">${copy.reference} <strong>${reference}</strong></p>
 ${payment.description ? `<p class="description">${escapeHtml(payment.description)}</p>` : ''}
 ${error ? `<p class="error" role="alert">${escapeHtml(error)}</p>` : ''}
+${actors ? `<dl class="actors">${actors}</dl>` : ''}
 ${
   active
     ? `<img class="payment-qr" src="${escapeHtml(qrSource)}" alt="${escapeHtml(copy.scanQr(amount))}">
@@ -455,6 +470,7 @@ nav,.language-switch{display:flex;align-items:center;flex-wrap:wrap;gap:clamp(.6
 .language-switch button{justify-content:flex-start;padding-inline:.6rem}.language-switch [aria-pressed="true"]{background:#f3edf7}
 .shop-list{display:grid;gap:.75rem;margin-bottom:1.25rem}.shop-list form{margin:0}.shop-choice{width:100%;min-height:2.75rem;background:#f3edf7;color:var(--accent);border:1px solid var(--line);justify-content:flex-start;text-align:left}.shop-choice:hover{background:#e9dff1}.shop-choice[aria-current=true]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
 .members{list-style:none;margin:0 0 1.25rem;padding:0}.members li{display:flex;justify-content:space-between;align-items:center;gap:.75rem;padding:.7rem 0;border-top:1px solid var(--line)}.members small{display:block;color:#645a70;overflow-wrap:anywhere}.badge.you{background:#f3edf7;color:var(--accent);margin:0 0 0 .3rem}.quiet-button{background:#f3edf7;color:var(--accent);white-space:nowrap}.team{margin-top:0}
+.actors{display:grid;grid-template-columns:auto auto;justify-content:center;gap:.15rem .75rem;margin:0 0 1rem;font-size:.9rem;text-align:left}.actors dt{color:#645a70}.actors dd{margin:0;overflow-wrap:anywhere}
 .icon{flex:none}.switch-shop{display:inline-flex;align-items:center;gap:.3rem}
 main{max-width:72rem;margin:auto;padding:clamp(1rem,5vw,3rem)}
 h1,h2,p{margin:0 0 1rem}h1{font-size:clamp(1.7rem,4vw,2.7rem);line-height:1.12;letter-spacing:-.04em}h2{font-size:1.1rem;letter-spacing:-.015em}

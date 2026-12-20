@@ -116,3 +116,44 @@ test.skipIf(!testDatabaseUrl)(
     assert.equal((await repo.members(shop.id)).length, 1);
   }
 );
+
+test.skipIf(!testDatabaseUrl)(
+  'a sale records who created and voided it, and a lost race records nobody',
+  async (t) => {
+    const pool = await testDatabase(t);
+    await migrate(pool);
+    const repo = new PosRepository(pool);
+    const a = await repo.account('issuer', 'a');
+    const b = await repo.account('issuer', 'b');
+    const shop = await repo.createShop(a, {
+      display_name: 'Team shop',
+      proxy_type: 'mobile',
+      proxy_value: '+6591234567',
+    });
+    await pool.query('INSERT INTO shop_members (shop_id, account_id) VALUES ($1, $2)', [
+      shop.id,
+      b,
+    ]);
+    const byA = { shopId: shop.id, account: a };
+    const byB = { shopId: shop.id, account: b };
+
+    const key = randomUUID();
+    const sale = await repo.issue(byA, key, 1000);
+    assert.equal(sale?.created_by, a);
+    assert.equal(sale?.voided_by, null);
+    // The same checkout form submitted by someone else returns the first sale untouched.
+    assert.equal((await repo.issue(byB, key, 1000))?.created_by, a);
+
+    const voided = await repo.voidPayment(byB, sale!.reference, sale!.revision);
+    assert.equal(voided?.voided_by, b);
+    assert.equal(voided?.created_by, a);
+
+    const raced = await repo.issue(byA, randomUUID(), 500);
+    assert.ok(await repo.receive(byA, raced!.reference, raced!.revision));
+    assert.equal(await repo.voidPayment(byB, raced!.reference, raced!.revision), undefined);
+    const { rows } = await pool.query('SELECT voided_by FROM payments WHERE reference = $1', [
+      raced!.reference,
+    ]);
+    assert.equal(rows[0].voided_by, null);
+  }
+);
