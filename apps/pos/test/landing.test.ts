@@ -37,6 +37,8 @@ test('explains checkout and offers keyboard-accessible sign-in on a narrow scree
     await page.keyboard.press('Tab');
     expect(await page.locator(':focus').getAttribute('class')).toBe('brand');
     await page.keyboard.press('Tab');
+    expect(await page.locator(':focus').getAttribute('aria-label')).toBe('Text size: Standard');
+    await page.keyboard.press('Tab');
     expect(await page.locator(':focus').getAttribute('aria-label')).toBe('Language');
     await page.keyboard.press('Tab');
     expect(await page.locator(':focus').getAttribute('href')).toBe('/auth/google');

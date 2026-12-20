@@ -13,6 +13,7 @@ import {
   type ShopReport,
 } from './report';
 import type { Member, Payment, Person, Shop, Store } from './repository';
+import { currentTextSize, textSizes } from './text-size';
 
 const entities: Record<string, string> = {
   '&': '&amp;',
@@ -23,9 +24,9 @@ const entities: Record<string, string> = {
 };
 
 const globeIcon =
-  '<svg class="icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>';
+  '<svg class="icon" viewBox="0 0 24 24"  fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>';
 const swapIcon =
-  '<svg class="icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M7 4 3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7"/></svg>';
+  '<svg class="icon" viewBox="0 0 24 24"  fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M7 4 3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7"/></svg>';
 
 const escapeHtml = (value: string) =>
   value.replace(/[&<>"']/g, (character) => entities[character]!);
@@ -78,6 +79,18 @@ export function page(
   const title = `${typeof heading === 'string' ? heading : heading.text} · PayNow POS`;
   const metadata =
     typeof heading === 'string' ? '' : landingMetadata(locale, title, heading.publicOrigin);
+  const textSize = currentTextSize();
+  const sizeLabels = {
+    standard: copy.textStandard,
+    large: copy.textLarge,
+    larger: copy.textLarger,
+  };
+  const sizeButtons = textSizes
+    .map(
+      (value) =>
+        `<button class="quiet" name="size" value="${value}" aria-pressed="${value === textSize}">${sizeLabels[value]}</button>`
+    )
+    .join('');
   const languageButtons = Object.entries(languageNames)
     .map(
       ([value, label]) =>
@@ -85,17 +98,20 @@ export function page(
     )
     .join('');
   return `<!doctype html>
-<html lang="${locale}"><head><meta charset="utf-8">
+<html lang="${locale}"${textSize === 'standard' ? '' : ` data-text="${textSize}"`}><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${escapeHtml(title)}</title><link rel="stylesheet" href="${stylesheetPath}">
 <link rel="icon" type="${posIcon.type}" sizes="${posIcon.width}x${posIcon.height}" href="${posIcon.path}">
 ${metadata}
 </head><body><header><div class="topbar">
 <a class="brand" href="/"><img src="${posLogo.path}" width="${posLogo.width}" height="${posLogo.height}" alt="PayNow POS"></a>
-<details class="language-menu"><summary aria-label="${copy.language}">${globeIcon}<span>${languageShort[locale]}</span></summary>
+<div class="header-menus"><details class="text-size-menu"><summary aria-label="${copy.textSize}: ${sizeLabels[textSize]}"><span class="text-size-icon" aria-hidden="true">A<small>A</small></span></summary>
+<form class="language-switch" method="post" action="/text-size" aria-label="${copy.textSize}">
+<input type="hidden" name="returnTo" value="${escapeHtml(returnTo)}">${sizeButtons}
+</form></details><details class="language-menu"><summary aria-label="${copy.language}">${globeIcon}<span>${languageShort[locale]}</span></summary>
 <form class="language-switch" method="post" action="/language" aria-label="${copy.language}">
 <input type="hidden" name="returnTo" value="${escapeHtml(returnTo)}">${languageButtons}
-</form></details></div>
+</form></details></div></div>
 ${signedIn ? `<nav class="account-nav">${shop ? `<span class="active-shop">${escapeHtml(shop.display_name)}</span><a class="switch-shop" href="/shops">${swapIcon}${copy.switchShop}</a><a href="/reports?shop=${escapeHtml(shop.id)}"${returnTo.startsWith('/reports?') ? ' aria-current="page"' : ''}>${copy.reports}</a>` : ''}<a href="/store">${copy.storeSettings}</a><form method="post" action="/auth/sign-out"><button class="quiet">${copy.signOut}</button></form></nav>` : ''}
 </header><main>${content}</main></body></html>`;
 }
@@ -531,14 +547,16 @@ body{margin:0} header{background:#fff;border-bottom:1px solid var(--line)}
 .brand img{display:block;width:clamp(8.5rem,40vw,10.625rem);max-width:100%;height:auto}
 nav,.language-switch{display:flex;align-items:center;flex-wrap:wrap;gap:clamp(.65rem,3vw,1.5rem);font-size:.9rem}
 .account-nav{max-width:72rem;margin:auto;padding:0 clamp(1rem,5vw,3rem) .85rem}
-.language-menu{position:relative;font-size:.9rem}.language-menu summary{display:flex;align-items:center;gap:.35rem;min-height:2.5rem;padding:0 .7rem;border:1px solid var(--line);border-radius:.65rem;color:var(--accent);font-weight:650;cursor:pointer;list-style:none}
-.language-menu summary::-webkit-details-marker{display:none}.language-menu summary:focus-visible{outline:3px solid #9f6bbe;outline-offset:3px}
-.language-menu .language-switch{position:absolute;right:0;top:calc(100% + .35rem);z-index:2;flex-direction:column;align-items:stretch;gap:.2rem;min-width:9rem;padding:.35rem;background:#fff;border:1px solid var(--line);border-radius:.8rem;box-shadow:0 8px 24px #20172b1f}
+.language-menu,.text-size-menu{position:relative;font-size:.9rem}.language-menu summary,.text-size-menu summary{display:flex;align-items:center;gap:.35rem;min-height:2.5rem;padding:0 .7rem;border:1px solid var(--line);border-radius:.65rem;color:var(--accent);font-weight:650;cursor:pointer;list-style:none}
+.language-menu summary::-webkit-details-marker,.text-size-menu summary::-webkit-details-marker{display:none}.language-menu summary:focus-visible,.text-size-menu summary:focus-visible{outline:3px solid #9f6bbe;outline-offset:3px}
+.language-menu .language-switch,.text-size-menu .language-switch{position:absolute;right:0;top:calc(100% + .35rem);z-index:2;flex-direction:column;align-items:stretch;gap:.2rem;min-width:9rem;padding:.35rem;background:#fff;border:1px solid var(--line);border-radius:.8rem;box-shadow:0 8px 24px #20172b1f}
 .language-switch button{justify-content:flex-start;padding-inline:.6rem}.language-switch [aria-pressed="true"]{background:#f3edf7}
 .shop-list{display:grid;gap:.75rem;margin-bottom:1.25rem}.shop-list form{margin:0}.shop-choice{width:100%;min-height:2.75rem;background:#f3edf7;color:var(--accent);border:1px solid var(--line);justify-content:flex-start;text-align:left}.shop-choice:hover{background:#e9dff1}.shop-choice[aria-current=true]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
 .members{list-style:none;margin:0 0 1.25rem;padding:0}.members li{display:flex;justify-content:space-between;align-items:center;gap:.75rem;padding:.7rem 0;border-top:1px solid var(--line)}.members small{display:block;color:#645a70;overflow-wrap:anywhere}.badge.you{background:#f3edf7;color:var(--accent);margin:0 0 0 .3rem}.quiet-button{background:#f3edf7;color:var(--accent);white-space:nowrap}.team{margin-top:0}
 .actors{display:grid;grid-template-columns:auto auto;justify-content:center;gap:.15rem .75rem;margin:0 0 1rem;font-size:.9rem;text-align:left}.actors dt{color:#645a70}.actors dd{margin:0;overflow-wrap:anywhere}
-.icon{flex:none}.switch-shop{display:inline-flex;align-items:center;gap:.3rem}
+.header-menus{display:flex;align-items:center;gap:.5rem}.text-size-icon{font-weight:700;line-height:1}.text-size-icon small{font-size:.75em}
+html[data-text=large]{font-size:125%}html[data-text=larger]{font-size:150%}
+.icon{flex:none;width:1.1em;height:1.1em}.switch-shop{display:inline-flex;align-items:center;gap:.3rem}
 main{max-width:72rem;margin:auto;padding:clamp(1rem,5vw,3rem)}
 h1,h2,p{margin:0 0 1rem}h1{font-size:clamp(1.7rem,4vw,2.7rem);line-height:1.12;letter-spacing:-.04em}h2{font-size:1.1rem;letter-spacing:-.015em}
 a{color:var(--accent)}a:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid #9f6bbe;outline-offset:3px}
@@ -566,7 +584,7 @@ button,.button{display:inline-flex;align-items:center;justify-content:center;min
 .amount-field{display:flex;align-items:center;border:1px solid #a69ab2;border-radius:.8rem;padding:0 1rem;margin-bottom:1.15rem;gap:.6rem}
 .amount-field:focus-within{outline:3px solid #9f6bbe;outline-offset:2px}
 .amount-field span{font-size:.9rem;font-weight:650;color:#645a70}.amount-field input:not([type=checkbox]){border:0;margin:0;outline:0;font-size:clamp(2rem,8vw,3.35rem);font-weight:625;letter-spacing:-.05em;padding:.45rem 0;min-width:0}
-.primary{width:100%}.payment{text-align:center}.payment-qr{display:block;margin:1rem auto;width:min(100%,19rem);height:auto;padding:.55rem;border:1px solid var(--line);border-radius:1rem;background:white}
+.primary{width:100%}.payment{text-align:center}.payment-qr{display:block;margin:1rem auto;width:min(100%,304px);height:auto;padding:.55rem;border:1px solid var(--line);border-radius:1rem;background:white}
 .badge{display:inline-block;border-radius:2rem;padding:.3rem .75rem;font-size:.78rem;font-weight:700;margin:0 0 .7rem}
 .pending{background:#fff0ce;color:#735300}.received{background:#def3e6;color:#23563a}.total{font-size:clamp(2.1rem,9vw,3.5rem);margin:0 0 .45rem;font-variant-numeric:tabular-nums}
 .total span{font-size:.45em;letter-spacing:0}.reference{color:#645a70;font-size:.85rem;margin-bottom:.55rem}.reference strong{letter-spacing:.07em;color:#20172b}

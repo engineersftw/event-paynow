@@ -21,6 +21,10 @@ export function localeFromPreference(value?: string): Locale {
 
 const english = {
   language: 'Language',
+  textSize: 'Text size',
+  textStandard: 'Standard',
+  textLarge: 'Large',
+  textLarger: 'Extra large',
   signIn: 'Sign in',
   signInHeading: 'Sign in to PayNow POS',
   googleSignIn: 'Continue with Google',
@@ -163,6 +167,10 @@ export const messages: Record<Locale, typeof english> = {
   'en-SG': english,
   'zh-Hans-SG': {
     language: '语言',
+    textSize: '文字大小',
+    textStandard: '标准',
+    textLarge: '大',
+    textLarger: '特大',
     signIn: '登录',
     signInHeading: '登录 PayNow POS',
     googleSignIn: '使用 Google 账号登录',

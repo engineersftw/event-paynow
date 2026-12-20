@@ -9,6 +9,7 @@ import { isLocale, type Locale, localeFromPreference, messages } from './locale'
 import { parseReportQuery, reportPath } from './report';
 import { reportCsvHeader, reportCsvRow } from './report-csv';
 import type { Payment, Person, PosRepository, Shop } from './repository';
+import { isTextSize, textSizeFromPreference, withTextSize } from './text-size';
 import {
   checkoutPage,
   inviteLandingPage,
@@ -28,6 +29,7 @@ import {
 const sessionCookie = 'pos_session';
 const attemptCookie = 'pos_login';
 const languageCookie = 'pos_locale';
+const textSizeCookie = 'pos_text_size';
 const inviteCookie = 'pos_invite';
 const tokenPattern = /^[A-Za-z0-9_-]{43}$/;
 const inviteLifetime = 24 * 60 * 60 * 1000;
@@ -146,13 +148,14 @@ export function createApp(
   app.disable('x-powered-by');
   app.use((request, response, next) => {
     response.locals.locale = localeFromPreference(cookieValue(request, languageCookie));
+    const textSize = textSizeFromPreference(cookieValue(request, textSizeCookie));
     response.set({
       'Cache-Control': 'no-store',
       'Content-Security-Policy': pagePolicy,
       'Referrer-Policy': 'same-origin',
       'X-Content-Type-Options': 'nosniff',
     });
-    next();
+    withTextSize(textSize, next);
   });
   app.use((request, response, next) => {
     if (request.method === 'POST' && request.get('origin') !== origin) {
@@ -181,6 +184,15 @@ export function createApp(
     const locale = formValue(request, 'locale');
     if (isLocale(locale)) {
       response.cookie(languageCookie, locale, { ...cookieOptions, maxAge: languageLifetime });
+    }
+    return response.redirect(303, languageReturnPath(formValue(request, 'returnTo')));
+  });
+
+  app.post('/text-size', (request, response) => {
+    const size = formValue(request, 'size');
+    if (size === 'standard') response.clearCookie(textSizeCookie, cookieOptions);
+    else if (isTextSize(size)) {
+      response.cookie(textSizeCookie, size, { ...cookieOptions, maxAge: languageLifetime });
     }
     return response.redirect(303, languageReturnPath(formValue(request, 'returnTo')));
   });
