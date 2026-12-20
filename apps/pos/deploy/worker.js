@@ -32,6 +32,7 @@ export class PosContainer extends DurableObject {
           GOOGLE_CLIENT_ID,
           GOOGLE_CLIENT_SECRET,
           POS_ORIGIN,
+          POS_SHARED_SHOPS: this.env.POS_SHARED_SHOPS ?? 'false',
           PORT: String(port),
         },
       });

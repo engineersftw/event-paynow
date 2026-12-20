@@ -9,6 +9,7 @@ services:
     environment:
       DATABASE_URL: postgresql://pos_dev:pos_dev@db:5432/paynow_pos
       POS_ORIGIN: "${POS_ORIGIN:-http://localhost:3000}"
+      POS_SHARED_SHOPS: "${POS_SHARED_SHOPS:-true}"
       PORT: "${PORT:-3000}"
       GOOGLE_CLIENT_ID: "${GOOGLE_CLIENT_ID:-}"
       GOOGLE_CLIENT_SECRET: "${GOOGLE_CLIENT_SECRET:-}"

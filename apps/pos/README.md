@@ -11,6 +11,12 @@ Select **English** or **简体中文** in the header before or after signing in.
 - Open a pending payment and select **Void payment**, then **Confirm void**. It disappears from Recent payments and the POS retires its QR. You can still open the voided record from its original link. A copied QR cannot be revoked by the POS, and voiding cannot reverse a transfer.
 - Received payments remain in Recent payments and are closed to amount edits and voiding.
 
+## Operating multiple shops
+
+When shared shops are enabled, select the active shop name in the header to switch shops or create another one. Each shop has its own PayNow destination and recent payments. The selection lasts for the current sign-in session. A tab left open on the previous shop will ask you to reopen checkout before submitting a payment or settings change.
+
+To share the selected shop, open **Invite a shopkeeper**, create a link, and send it privately. The first recipient to sign in with Google and accept within 24 hours joins the shop. Members can see the shop's payments, change payment and shop settings, and invite others. The recipient can switch between this shop and their other shops from the header.
+
 ## Local environment
 
 Copy `apps/pos/env.example` to `apps/pos/.env`. The server and migration command load this optional file from the POS directory. For an extracted release, put the file beside `dist/`. Values already exported to the process take precedence. Replace the Google placeholders to sign in locally.
@@ -158,16 +164,14 @@ The workflow adds `sslmode=verify-full` to both URLs. The runner uses the checke
    postgresql://pos_app.douhhywpordxaocdqvnz:<ENCODED_PASSWORD>@<POOLER_HOST>:5432/postgres
    ```
 
-3. **Grant table access after the first migration succeeds.** Run the following as the table owner before testing Google sign-in and checkout. These commands assume the migrations use `public`. If they use another schema, grant `USAGE` there, adjust the table names below, and set the runtime role's default schema to match the migration role's. Update the grants when migrations introduce new tables.
+3. **Use the same schema for both database logins.** The migration login needs permission to grant access to the POS tables it manages. After applying migrations, **Deploy POS** grants the table and column privileges used by Express, then connects as the runtime login to verify them. For shared shops this includes reading and inserting memberships and invitations, updating invitation redemption, and updating the session's active shop. The release stops before publishing if verification fails.
 
-   ```sql
-   GRANT SELECT ON public.accounts, public.stores, public.payments,
-     public.login_attempts, public.sessions TO pos_app;
+### Roll out shared shops
 
-   GRANT INSERT, UPDATE ON public.accounts, public.stores, public.payments TO pos_app;
-
-   GRANT INSERT, DELETE ON public.login_attempts, public.sessions TO pos_app;
-   ```
+1. Leave the `POS_SHARED_SHOPS` variable unset or set to `false` in `pos-production`, and run **Deploy POS**. The migration preserves the single-shop checkout and backfills each existing shop and its original member.
+2. Confirm that the workflow verified the runtime grants. Check Google sign-in, checkout, and an existing payment, then confirm the previous Worker and Container revision has drained.
+3. Set `POS_SHARED_SHOPS=true` in `pos-production` and run **Deploy POS** again. Verify shop creation, switching, and invite acceptance with test accounts.
+4. Before activation you can roll back to the previous release with the expanded schema in place. After activation, roll back only to a membership-aware image and keep `POS_SHARED_SHOPS=true` so all shop data remains accessible.
 
 ### Configure the GitHub environment
 
@@ -188,6 +192,6 @@ Use the session pooler URLs from Supabase with the correct credentials and proje
 
 ### Release and verify
 
-1. After merging to `main`, select **Actions → Deploy POS → Run workflow**, with `main` selected. Releases are serialized. If migration fails, the workflow stops before publishing.
-2. Check the workflow's public readiness step. On the first release, verify that the database has the POS tables and that `__drizzle_migrations` records the baseline and subsequent migrations, then apply the [Express table grants](#create-the-express-database-login). Run the [checkout smoke test](#5-verify-before-using-the-pos-at-the-counter) to verify Google sign-in and Supabase reads and writes.
+1. After merging to `main`, select **Actions → Deploy POS → Run workflow**, with `main` selected. Releases are serialized. If migration or runtime grant verification fails, the workflow stops before publishing.
+2. Check the workflow's public readiness step. On the first release, verify that the database has the POS tables and that `__drizzle_migrations` records the baseline and subsequent migrations, and confirm the workflow verified the [Express table grants](#create-the-express-database-login). Run the [checkout smoke test](#5-verify-before-using-the-pos-at-the-counter) to verify Google sign-in and Supabase reads and writes.
 3. If publication or readiness fails, inspect the failed stage and the Cloudflare Worker and Container logs. Correct the cause and dispatch again. Drizzle skips recorded migrations. If an app rollback is needed, redeploy the previous compatible Worker version and retain the database and migration history. Keep schema changes compatible with the serving app so it can continue to run during migration and recovery.

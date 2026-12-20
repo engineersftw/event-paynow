@@ -5,6 +5,7 @@ import {
   index,
   integer,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   unique,
@@ -27,6 +28,7 @@ export const sessions = pgTable(
     tokenHash: text('token_hash').primaryKey(),
     accountId: uuid('account_id').notNull(),
     expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    activeShopId: uuid('active_shop_id'),
   },
   (table) => [
     foreignKey({
@@ -34,6 +36,11 @@ export const sessions = pgTable(
       foreignColumns: [accounts.id],
       name: 'sessions_account_id_fkey',
     }).onDelete('cascade'),
+    foreignKey({
+      columns: [table.activeShopId],
+      foreignColumns: [stores.id],
+      name: 'sessions_active_shop_id_fkey',
+    }).onDelete('set null'),
     index('sessions_expiration').on(table.expiresAt),
   ]
 );
@@ -53,7 +60,8 @@ export const loginAttempts = pgTable(
 export const stores = pgTable(
   'stores',
   {
-    ownerId: uuid('owner_id').primaryKey(),
+    id: uuid('id').defaultRandom().primaryKey(),
+    ownerId: uuid('owner_id'),
     displayName: text('display_name').notNull(),
     proxyType: text('proxy_type').notNull(),
     proxyValue: text('proxy_value').notNull(),
@@ -64,16 +72,46 @@ export const stores = pgTable(
       foreignColumns: [accounts.id],
       name: 'stores_owner_id_fkey',
     }),
+    unique('stores_owner_id_key').on(table.ownerId),
     check('stores_display_name_check', sql`length(trim(${table.displayName})) BETWEEN 1 AND 80`),
     check('stores_proxy_type_check', sql`${table.proxyType} IN ('mobile', 'uen')`),
   ]
 );
 
+export const shopMembers = pgTable(
+  'shop_members',
+  {
+    shopId: uuid('shop_id')
+      .notNull()
+      .references(() => stores.id),
+    accountId: uuid('account_id')
+      .notNull()
+      .references(() => accounts.id),
+  },
+  (table) => [
+    primaryKey({ columns: [table.shopId, table.accountId] }),
+    index('shop_members_account_id_idx').on(table.accountId),
+  ]
+);
+
+export const shopInvitations = pgTable('shop_invitations', {
+  tokenHash: text('token_hash').primaryKey(),
+  shopId: uuid('shop_id')
+    .notNull()
+    .references(() => stores.id),
+  invitedBy: uuid('invited_by')
+    .notNull()
+    .references(() => accounts.id),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  redeemedBy: uuid('redeemed_by').references(() => accounts.id),
+});
+
 export const payments = pgTable(
   'payments',
   {
     reference: text('reference').primaryKey(),
-    ownerId: uuid('owner_id').notNull(),
+    ownerId: uuid('owner_id'),
+    shopId: uuid('shop_id').notNull(),
     submissionId: uuid('submission_id').notNull(),
     amountCents: integer('amount_cents').notNull(),
     originalAmountCents: integer('original_amount_cents'),
@@ -100,7 +138,23 @@ export const payments = pgTable(
       foreignColumns: [accounts.id],
       name: 'payments_received_by_fkey',
     }),
+    foreignKey({
+      columns: [table.shopId],
+      foreignColumns: [stores.id],
+      name: 'payments_shop_id_fkey',
+    }),
+    foreignKey({
+      columns: [table.shopId, table.receivedBy],
+      foreignColumns: [shopMembers.shopId, shopMembers.accountId],
+      name: 'payments_shop_receiver_fkey',
+    }),
+    unique('payments_shop_id_submission_id_key').on(table.shopId, table.submissionId),
     unique('payments_owner_id_submission_id_key').on(table.ownerId, table.submissionId),
+    index('payments_shop_recent').on(
+      table.shopId,
+      table.createdAt.desc().nullsFirst(),
+      table.reference.desc().nullsFirst()
+    ),
     index('payments_recent').on(
       table.ownerId,
       table.createdAt.desc().nullsFirst(),
@@ -120,7 +174,7 @@ export const payments = pgTable(
       sql`(${table.status} = 'pending' AND ${table.receivedAt} IS NULL
           AND ${table.receivedBy} IS NULL AND ${table.voidedAt} IS NULL)
         OR (${table.status} = 'received' AND ${table.receivedAt} IS NOT NULL
-          AND ${table.receivedBy} IS NOT NULL AND ${table.receivedBy} = ${table.ownerId}
+          AND ${table.receivedBy} IS NOT NULL
           AND ${table.voidedAt} IS NULL)
         OR (${table.status} = 'voided' AND ${table.receivedAt} IS NULL
           AND ${table.receivedBy} IS NULL AND ${table.voidedAt} IS NOT NULL)`

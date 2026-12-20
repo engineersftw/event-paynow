@@ -69,6 +69,9 @@ test.skipIf(!testDatabaseUrl)(
       (await legacy.query('SELECT reference, amount_cents, status FROM payments')).rows
     ).toEqual([{ reference: 'TESTSHOPAA', amount_cents: 1250, status: 'pending' }]);
     expect((await fresh.query('SELECT reference FROM payments')).rows).toEqual([]);
+    expect((await legacy.query('SELECT shop_id, account_id FROM shop_members')).rows).toEqual(
+      (await legacy.query('SELECT shop_id, owner_id AS account_id FROM payments')).rows
+    );
   }
 );
 
@@ -76,7 +79,7 @@ test.skipIf(!testDatabaseUrl)(
   'upgrades the Drizzle baseline without changing saved payments',
   async (t) => {
     const pool = await testDatabase(t, { applyMigrations: false });
-    const [baseline] = readMigrationFiles({ migrationsFolder });
+    const [baseline, paymentManagement] = readMigrationFiles({ migrationsFolder });
     for (const statement of baseline!.sql) await pool.query(statement);
     await pool.query(
       `CREATE TABLE __drizzle_migrations (id serial PRIMARY KEY, hash text NOT NULL, created_at bigint)`
@@ -96,18 +99,26 @@ test.skipIf(!testDatabaseUrl)(
        ('TESTSHOPAB', $1, $3, 700, 'Test Store', 'mobile', '+6591234567', 'received qr', 'received', $1, now())`,
       [accountId, submissionId, '20000000-0000-4000-8000-000000000002']
     );
+    for (const statement of paymentManagement!.sql) await pool.query(statement);
+    await pool.query('INSERT INTO __drizzle_migrations (hash, created_at) VALUES ($1, $2)', [
+      paymentManagement!.hash,
+      paymentManagement!.folderMillis,
+    ]);
+    await pool.query(
+      "UPDATE payments SET description = 'Legacy sale' WHERE reference = 'TESTSHOPAB'"
+    );
     const originals = await pool.query('SELECT * FROM payments ORDER BY reference');
 
     await migrate(pool);
     await migrate(pool);
 
+    const {
+      rows: [shop],
+    } = await pool.query('SELECT id FROM stores');
     expect((await pool.query('SELECT * FROM payments ORDER BY reference')).rows).toEqual(
       originals.rows.map((row) => ({
         ...row,
-        description: null,
-        original_amount_cents: null,
-        revision: 0,
-        voided_at: null,
+        shop_id: shop.id,
       }))
     );
     await expect(
@@ -116,6 +127,36 @@ test.skipIf(!testDatabaseUrl)(
     await expect(
       pool.query("UPDATE payments SET voided_at = now() WHERE reference = 'TESTSHOPAB'")
     ).rejects.toMatchObject({ code: '23514' });
+  }
+);
+
+test.skipIf(!testDatabaseUrl)(
+  'maps writes made by the serving legacy app after migration',
+  async (t) => {
+    const pool = await testDatabase(t);
+    await pool.query("INSERT INTO accounts VALUES ($1, 'test', 'shopkeeper')", [accountId]);
+    await pool.query("INSERT INTO sessions VALUES ('legacy', $1, now() + interval '1 hour')", [
+      accountId,
+    ]);
+    await pool.query(
+      `INSERT INTO stores (owner_id, display_name, proxy_type, proxy_value)
+     VALUES ($1, 'Legacy writer', 'mobile', '+6591234567')
+     ON CONFLICT (owner_id) DO UPDATE SET display_name = EXCLUDED.display_name`,
+      [accountId]
+    );
+    await pool.query(
+      `INSERT INTO payments
+       (reference, owner_id, submission_id, amount_cents, merchant_name, proxy_type, proxy_value, payload)
+     VALUES ('TESTSHOPAA', $1, $2, 1250, 'Legacy writer', 'mobile', '+6591234567', 'fixture')`,
+      [accountId, submissionId]
+    );
+    expect(
+      (
+        await pool.query(
+          'SELECT account_id, reference FROM shop_members JOIN payments USING (shop_id)'
+        )
+      ).rows
+    ).toEqual([{ account_id: accountId, reference: 'TESTSHOPAA' }]);
   }
 );
 

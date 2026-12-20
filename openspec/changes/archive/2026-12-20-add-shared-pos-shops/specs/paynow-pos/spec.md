@@ -1,0 +1,197 @@
+# Spec Delta
+
+## ADDED Requirements
+
+### Requirement: Shop members can invite another user
+
+Any shop member SHALL be able to generate a one-time invite link for that shop that expires after 24 hours. The recipient SHALL sign in with Google and explicitly accept the invitation. Acceptance SHALL grant the same permissions as existing members, including editing shop settings, operating payments, and inviting others.
+
+#### Scenario: A new member accepts
+- **WHEN** a signed-in user opens a valid invitation and accepts after seeing the shop name
+- **THEN** the shop appears in their switcher and the user can operate it with the same permissions as the member who created the link
+
+#### Scenario: The recipient starts signed out
+- **WHEN** a signed-out recipient opens the invitation and completes Google sign-in
+- **THEN** the POS returns them to the invitation confirmation without consuming it during sign-in
+
+#### Scenario: A link is opened, reused, or expired
+- **WHEN** a link is opened without acceptance, or acceptance is attempted after the link expired or was redeemed
+- **THEN** opening alone leaves the invitation available until expiry, and expired or redeemed links grant no access and show a localized unavailable message
+
+#### Scenario: The same link is accepted concurrently
+- **WHEN** two different signed-in accounts attempt to accept one valid link at the same time
+- **THEN** at most one account gains membership from that link
+
+#### Scenario: An existing member opens the invitation
+- **WHEN** an existing member opens a valid invitation for their shop
+- **THEN** the POS offers access to the shop without consuming the link or creating another membership
+
+### Requirement: Users choose an active shop
+
+The POS SHALL offer a switcher listing only shops the signed-in user belongs to, show the active shop, and remember the selection for the signed-in session. Checkout, its recent payments, and shop settings SHALL operate in that shop. Payment and settings submissions SHALL stay bound to the shop shown when the form was rendered.
+
+#### Scenario: A user has several shops
+- **WHEN** a user signs in with several shops and no active selection
+- **THEN** the POS offers a shop choice before showing checkout
+- **AND** switching shops and refreshing show the selected shop's settings and recent payments
+
+#### Scenario: A user has one shop or no shops
+- **WHEN** a signed-in user has no active selection
+- **THEN** the POS opens their sole shop if there is one, or offers shop creation if they have none
+
+#### Scenario: A form is submitted after the active shop changes
+- **WHEN** a shopkeeper switches shops in one tab and submits an old checkout or payment action in another tab
+- **THEN** the POS reports that the shop changed without applying the submission to either shop
+
+#### Scenario: A sale is made after switching shops
+- **WHEN** a shopkeeper switches to another shop and generates a QR from its checkout
+- **THEN** the QR uses that shop's PayNow destination and the sale appears only in that shop's history
+
+### Requirement: Existing shops and payments survive the membership migration
+
+Every existing shop SHALL become selectable by its original account, which SHALL be enrolled as a full member. Existing payments SHALL remain in the same shop with their references, status, amounts, descriptions, receipt attribution, and saved QR payloads intact.
+
+#### Scenario: A shopkeeper returns after the upgrade
+- **WHEN** the original account signs in and opens a saved payment link
+- **THEN** the POS can reopen that payment through an authorized shop context with its original reference, saved details, and applicable actions
+- **AND** a non-member opening the same link receives no shop or payment details
+
+## MODIFIED Requirements
+
+### Requirement: POS database migrations gate deployment
+
+The release workflow SHALL apply pending POS migrations to its dedicated Supabase PostgreSQL database before publishing a new Worker version. After migrating, it SHALL grant the configured runtime login the POS table and column privileges and verify those privileges using the runtime connection. A migration or runtime privilege failure SHALL stop deployment.
+
+#### Scenario: New database or pending migration
+- **WHEN** the workflow starts against the configured database with unapplied migrations
+- **THEN** it applies them in order and proceeds to deployment only after migration and runtime grant verification succeed
+
+#### Scenario: Migration fails
+- **WHEN** the migration command exits unsuccessfully
+- **THEN** the release fails before publishing a Worker version
+
+#### Scenario: Release is retried after migrations were applied
+- **WHEN** an operator reruns a release whose database migrations already succeeded
+- **THEN** the workflow skips recorded migrations, reapplies and verifies runtime grants, and can proceed to deployment
+
+#### Scenario: Runtime access cannot be verified
+- **WHEN** the configured runtime credentials cannot connect or do not have the privileges the POS requires
+- **THEN** the release fails before publishing a Worker version
+
+### Requirement: Shopkeepers sign in and access their own store
+
+The POS SHALL offer Google sign-in and sign-out. It SHALL restrict shop settings, checkout, payment records and QR images, payment actions, and invitation creation to authenticated members of the relevant shop. All members of a shop SHALL have the same permissions within it.
+
+#### Scenario: Returning shopkeeper signs in
+- **WHEN** a shopkeeper signs in again with the same Google account
+- **THEN** the POS recognizes their existing shop memberships and shows checkout and recent payments for the selected shop
+
+#### Scenario: A session ends
+- **WHEN** the shopkeeper signs out or their session expires
+- **THEN** the POS requires sign-in for subsequent protected requests
+
+#### Scenario: Shopkeeper requests another store's payment
+- **WHEN** a signed-in shopkeeper requests payment details or a QR, or attempts to update a payment for a shop they do not belong to
+- **THEN** the POS denies access without disclosing the payment or changing its status
+
+### Requirement: Shopkeepers configure a PayNow destination
+
+The POS SHALL let each signed-in user create multiple shops and become a member of each shop they create. Each shop SHALL have its own display name and PayNow proxy using a Singapore mobile number or UEN. The POS SHALL require a validly formatted proxy before issuing a QR and ask the shopkeeper to confirm that the destination is registered for PayNow.
+
+#### Scenario: Store setup is required
+- **WHEN** a signed-in shopkeeper with no shop memberships opens checkout
+- **THEN** the POS prompts for shop setup before enabling Generate
+
+#### Scenario: The shopkeeper changes the payee
+- **WHEN** a member saves a new PayNow destination for the active shop
+- **THEN** new payments for that shop use the new destination and previously issued payments retain their original destination
+
+#### Scenario: The shopkeeper adds a second shop
+- **WHEN** a shopkeeper enters valid settings and creates another shop
+- **THEN** the new shop is selected, has its own settings and empty payment history, and is available alongside the first shop in the switcher
+
+### Requirement: Shopkeepers record receipt manually
+
+The POS SHALL offer a Mark as received button below the pending payment's QR. Any member of the shop SHALL be able to record receipt. The action SHALL record the authenticated member and receipt time and transition the payment to received once. The POS SHALL describe the status as a shopkeeper-recorded confirmation and give the shopkeeper a way to start the next sale.
+
+#### Scenario: Shopkeeper confirms the bank credit
+- **WHEN** the shopkeeper sees the credit in their banking app and selects Mark as received on the current pending transaction
+- **THEN** the POS persists and displays the received status and retires the active checkout QR
+
+#### Scenario: A receipt action is repeated
+- **WHEN** the shopkeeper retries the action on a payment already marked as received
+- **THEN** the POS returns the received state with the original receipt time
+
+#### Scenario: Receipt is submitted for an old amount or a voided transaction
+- **WHEN** the shopkeeper selects Mark as received from a page shown before an amount edit or void
+- **THEN** the POS shows the latest state and does not mark the transaction as received
+
+#### Scenario: A different shop member confirms receipt
+- **WHEN** a member confirms receipt for a pending payment created by another member
+- **THEN** the POS records the confirming member's account and shows the received status to members of the shop
+
+### Requirement: POS data persists in a dedicated PostgreSQL database
+
+The POS SHALL use its own PostgreSQL database for accounts, sessions, shops, memberships, invitations, and payment records. It SHALL let members reopen recent pending and received payments for their selected shop after reloading or signing in again.
+
+#### Scenario: Checkout resumes after a reload
+- **WHEN** the shopkeeper reopens a pending payment after refreshing the page
+- **THEN** the POS shows the latest saved amount and matching QR under the same reference
+
+#### Scenario: Storage is unavailable
+- **WHEN** PostgreSQL cannot persist a new payment, amount edit, void, or receipt confirmation
+- **THEN** the POS shows a retryable error and displays success only after persistence is confirmed
+
+### Requirement: Checkout accepts an optional transaction description
+
+The POS SHALL accept an optional plain-text description of up to 120 characters after trimming surrounding whitespace. It SHALL persist the description and show it to shop members on the payment detail and recent payments list when present. The description SHALL stay inside the POS.
+
+#### Scenario: A described sale is created
+- **WHEN** the shopkeeper creates a sale with a valid description and a member of the shop reopens it later
+- **THEN** the POS displays the stored description as text and the QR still carries the standard PayNow reference
+
+#### Scenario: The description is omitted
+- **WHEN** the description is blank or whitespace only, or an existing sale predates descriptions
+- **THEN** the POS shows the sale without a description
+
+#### Scenario: The description exceeds the limit
+- **WHEN** the shopkeeper submits a description longer than 120 characters after trimming
+- **THEN** the POS shows an error, preserves the entered form values, and creates no payment
+
+### Requirement: The shopkeeper can correct a pending amount
+
+The POS SHALL let a shop member edit the amount of a pending transaction using the same amount validation as checkout. It SHALL save the amount and replacement QR together and keep the original transaction reference, payee destination, and description.
+
+#### Scenario: A pending amount is corrected
+- **WHEN** a member changes SGD 12.50 to SGD 10.00 on the current payment detail page
+- **THEN** the detail and home page show SGD 10.00 and the POS serves a QR for SGD 10.00 under the same reference
+- **AND** the POS tells the shopkeeper to use the new QR in place of any previously displayed copy
+
+#### Scenario: An invalid correction is submitted
+- **WHEN** a member submits an invalid amount
+- **THEN** the POS shows an amount error and preserves the saved amount and QR
+
+### Requirement: The shopkeeper can void a pending transaction
+
+The POS SHALL let a shop member confirm voiding a pending transaction. It SHALL retain the record, mark its detail as voided, retire its QR and payment actions, and exclude it from the home page's recent payments before applying the list limit.
+
+#### Scenario: A pending transaction is voided
+- **WHEN** a member confirms voiding a pending transaction
+- **THEN** it disappears from the home page, its detail remains accessible to shop members, and its QR is unavailable from the POS
+- **AND** the POS explains that voiding records the change in the POS and cannot cancel a PayNow transfer
+
+#### Scenario: A void is retried
+- **WHEN** a member retries voiding a transaction already voided
+- **THEN** the POS shows the existing voided outcome without recording another transition
+
+### Requirement: Pending payment actions guard against conflicting changes
+
+The POS SHALL allow amount changes and voiding only on pending transactions of a shop the acting shopkeeper belongs to. A stale pending action SHALL report a conflict and show the latest transaction state without applying the stale action.
+
+#### Scenario: Another shopkeeper or a finalized transaction is targeted
+- **WHEN** a user attempts to edit or void a transaction for a shop they do not belong to, to edit a received or voided transaction in their shop, or to void a received transaction in their shop
+- **THEN** the POS denies the action, leaves the record intact, and does not disclose the transaction to a non-member
+
+#### Scenario: Two different actions use the same pending state
+- **WHEN** an amount edit, void, or receipt confirmation races with a different action from the same pending state
+- **THEN** at most one action changes the record and the losing action cannot overwrite the winner

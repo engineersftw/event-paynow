@@ -51,7 +51,14 @@ switch (process.argv[2]) {
       readFileSync(new URL('../wrangler.pos.json', import.meta.url), 'utf8')
     );
     config.routes = [{ pattern: url.hostname, custom_domain: true }];
-    config.vars = { POS_ORIGIN: origin, GOOGLE_CLIENT_ID: required('GOOGLE_CLIENT_ID') };
+    const sharedShops = env.POS_SHARED_SHOPS || 'false';
+    if (!['true', 'false'].includes(sharedShops))
+      throw new Error('Set POS_SHARED_SHOPS to true or false');
+    config.vars = {
+      POS_ORIGIN: origin,
+      GOOGLE_CLIENT_ID: required('GOOGLE_CLIENT_ID'),
+      POS_SHARED_SHOPS: sharedShops,
+    };
     runtimeSecrets();
     required('CLOUDFLARE_API_TOKEN');
     required('CLOUDFLARE_ACCOUNT_ID');
@@ -60,9 +67,17 @@ switch (process.argv[2]) {
   }
   case 'migrate': {
     const certificate = fileURLToPath(new URL('../supabase-ca.crt', import.meta.url));
-    const { POS_MIGRATION_DATABASE_URL: _migrationUrl, ...migrationEnv } = env;
+    const {
+      POS_MIGRATION_DATABASE_URL: _migrationUrl,
+      POS_RUNTIME_DATABASE_URL: _runtimeUrl,
+      ...migrationEnv
+    } = env;
     const result = spawnSync('pnpm', ['--filter', 'paynow-pos', 'migrate'], {
-      env: { ...migrationEnv, DATABASE_URL: poolerUrl('POS_MIGRATION_DATABASE_URL', certificate) },
+      env: {
+        ...migrationEnv,
+        DATABASE_URL: poolerUrl('POS_MIGRATION_DATABASE_URL', certificate),
+        POS_GRANT_RUNTIME_DATABASE_URL: poolerUrl('POS_RUNTIME_DATABASE_URL', certificate),
+      },
       stdio: 'inherit',
     });
     if (result.error) throw result.error;

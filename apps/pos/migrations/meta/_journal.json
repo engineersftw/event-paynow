@@ -15,6 +15,13 @@
       "when": 1797697557224,
       "tag": "0001_payment_management",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797731506217,
+      "tag": "0002_shared_shops",
+      "breakpoints": true
     }
   ]
 }
