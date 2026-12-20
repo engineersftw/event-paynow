@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { buildId } from './build-id.mjs';
 
 const env = process.env;
 const generatedConfig = new URL('../.wrangler.pos.generated.json', import.meta.url);
@@ -63,6 +64,7 @@ switch (process.argv[2]) {
       GOOGLE_CLIENT_ID: required('GOOGLE_CLIENT_ID'),
       POS_SHARED_SHOPS: sharedShops,
       POS_CONTAINER_PLACEMENT: placement,
+      POS_BUILD: buildId(env.GITHUB_SHA),
     };
     runtimeSecrets();
     required('CLOUDFLARE_API_TOKEN');

@@ -140,7 +140,8 @@ export function createApp(
   origin: string,
   repository: PosRepository,
   identity: IdentityProvider,
-  sharedShops = false
+  sharedShops = false,
+  build = 'dev'
 ) {
   const app = express();
   const cookieOptions = {
@@ -171,7 +172,7 @@ export function createApp(
   });
   app.use(express.urlencoded({ extended: false, limit: '8kb' }));
   app.get('/healthz', (_request, response) => {
-    response.send('OK');
+    response.set('X-POS-Build', build).send('OK');
   });
   app.get('/style.css', (_request, response) => {
     response.type('css').send(stylesheet);

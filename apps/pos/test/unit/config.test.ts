@@ -17,6 +17,7 @@ describe('POS configuration', () => {
       origin: env.POS_ORIGIN,
       port: 3000,
       sharedShops: false,
+      build: 'dev',
     });
     expect(readConfig({ ...env, POS_ORIGIN: 'http://127.0.0.1:8080', PORT: '8080' })).toMatchObject(
       {
@@ -24,6 +25,10 @@ describe('POS configuration', () => {
         port: 8080,
       }
     );
+  });
+
+  it('reports the release build when one is set', () => {
+    expect(readConfig({ ...env, POS_BUILD: 'abc' }).build).toBe('abc');
   });
 
   it('requires an explicit opt-in for shared shops', () => {

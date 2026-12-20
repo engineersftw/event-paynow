@@ -167,7 +167,7 @@ The integration suite uses isolated PostgreSQL schemas and fake Google sign-in. 
 
 ## Cloudflare Containers with Supabase
 
-The [Deploy POS workflow](../../.github/workflows/deploy-pos.yml) releases the POS from `main`. It builds the app, applies pending Drizzle migrations, publishes the Worker and Container, and checks `/healthz` on the public hostname. The Worker forwards requests to Express, which handles Google sign-in and connects to PostgreSQL. Use a Workers Paid account with an active Cloudflare zone for the POS hostname. [Cloudflare Containers setup](https://developers.cloudflare.com/containers/get-started/) · [Workers Custom Domains](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/)
+The [Deploy POS workflow](../../.github/workflows/deploy-pos.yml) releases the POS from `main`. It builds the app, applies pending Drizzle migrations, publishes the Worker and Container, and checks `/healthz` on the public hostname. It then waits up to about four minutes for `/healthz` to report the deployed commit in its `X-POS-Build` header and fails, naming the live build, if an older container is still serving. Read the live build yourself with `curl -sI "$POS_ORIGIN/healthz" | grep -i x-pos-build`. Local runs report `dev`. The Worker forwards requests to Express, which handles Google sign-in and connects to PostgreSQL. Use a Workers Paid account with an active Cloudflare zone for the POS hostname. [Cloudflare Containers setup](https://developers.cloudflare.com/containers/get-started/) · [Workers Custom Domains](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/)
 
 ### Prepare Supabase and Google
 

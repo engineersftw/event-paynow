@@ -184,7 +184,9 @@ test.skipIf(!testDatabaseUrl)(
       const response = await app.get(`${path}/qr.png?revision=0`, session);
       assert.equal(response.headers.get('content-type'), 'image/png');
       assert.deepEqual(Buffer.from(await response.arrayBuffer()), png);
-      assert.equal(await (await app.get('/healthz', session)).text(), 'OK');
+      const health = await app.get('/healthz', session);
+      assert.equal(await health.text(), 'OK');
+      assert.equal(health.headers.get('x-pos-build'), 'dev');
     }
 
     for (const [session, amountMessage, conflictMessage, missingMessage] of [
