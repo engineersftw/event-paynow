@@ -6,6 +6,8 @@ Open the POS home page to see how counter checkout works, then choose **Continue
 
 Select **English** or **简体中文** in the header before or after signing in. English is the default. The POS remembers your choice in the same browser across visits and sign-in sessions.
 
+Use the **A** button in the header, before or after signing in, to make all text **Large** (125%) or **Extra large** (150%). Standard follows your browser's own font-size setting and is the default. The POS remembers the size in the same browser, like the language, and does not store it on the server or against your account, so another browser or device starts at Standard. The payment QR keeps its size.
+
 ## Manage payments at the counter
 
 - Add an optional description of up to 120 characters when you generate a QR. Shopkeepers can see it in Recent payments, payment details and Reports, including their CSV downloads.
