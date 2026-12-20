@@ -1,5 +1,8 @@
 # PayNow POS
 
+<p align="center"><img src="./public/paynow-pos-logo.webp" alt="event-paynow bot logo"></p>
+
+
 The POS runs as a standalone Node.js 22+ web app with PostgreSQL and Google sign-in.
 
 Open the POS home page to see how counter checkout works, then choose **Continue with Google**. Returning shopkeepers go straight to checkout, shop selection or store setup, depending on their account.
