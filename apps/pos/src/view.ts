@@ -850,6 +850,11 @@ button,.button{display:inline-flex;align-items:center;justify-content:center;min
 .sale-calculator button{min-width:0;min-height:44px;padding:.35rem;overflow-wrap:anywhere}
 .calculator-keys button,.calculator-edits button,.calculator-actions button[data-cancel]{background:#f3edf7;color:var(--accent)}
 .calculator-actions button:disabled{opacity:.55;cursor:default}
+@media(hover:hover){
+button:hover,.button:hover{background:#4d2068}
+.quiet-button:hover,#open-sale-calculator:hover,.calculator-keys button:hover,.calculator-edits button:hover,.calculator-actions button[data-cancel]:hover{background:#e9dff1}
+}
+.quiet-button:active,#open-sale-calculator:active,.calculator-keys button:active,.calculator-edits button:active,.calculator-actions button[data-cancel]:active{background:var(--accent);color:#fff}
 .amount-field:focus-within{outline:3px solid #9f6bbe;outline-offset:2px}
 .amount-field span{font-size:.9rem;font-weight:650;color:#645a70}.amount-field input:not([type=checkbox]){border:0;margin:0;outline:0;font-size:clamp(2rem,8vw,3.35rem);font-weight:625;letter-spacing:-.05em;padding:.45rem 0;min-width:0}
 .primary{width:100%}.payment{text-align:center}.payment-qr{display:block;margin:1rem auto;width:min(100%,304px);height:auto;padding:.55rem;border:1px solid var(--line);border-radius:1rem;background:white}
@@ -871,7 +876,7 @@ button,.button{display:inline-flex;align-items:center;justify-content:center;min
 .report-filters{margin-bottom:.55rem}.report-filters input[type=date],.report-filters select{min-height:2.85rem;margin:0;padding:.5rem;border:1px solid #a69ab2;border-radius:.65rem;background:#fff;color:inherit;font:inherit}
 .report-table{overflow-x:auto}.report-table table{border-collapse:collapse;width:100%;text-align:left}.report-table th,.report-table td{padding:.65rem .45rem;border-bottom:1px solid var(--line);vertical-align:top}.report-table th,.report-table time,.report-money{white-space:nowrap}.report-table .description{min-width:9rem;white-space:pre-wrap}.report-table .badge{margin:0}
 .report-pagination{margin-top:1rem}.report-actions{display:flex;align-items:baseline;justify-content:space-between;gap:.75rem;flex-wrap:wrap;margin-bottom:1rem}.report-actions p{margin:0}
-button:hover,.button:hover{background:#4d2068}.quiet{background:transparent;color:var(--accent);padding:.15rem}.quiet:hover{background:#f3edf7}
+.quiet{background:transparent;color:var(--accent);padding:.15rem}.quiet:hover{background:#f3edf7}
 .danger{background:#962139}.danger:hover{background:#7a1a2e}.badge.inactive{background:#efe9f3;color:#645a70;margin:0 0 0 .3rem}.manage form{margin-bottom:1rem}.manage button,.manage .button{white-space:normal;max-width:100%;text-align:center}
 .profile-name{font-size:1.2rem;font-weight:650;overflow-wrap:anywhere}.profile-sign-out{min-height:max(44px,2.75rem);font-size:.85rem;text-decoration:underline}
 `;

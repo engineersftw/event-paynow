@@ -143,3 +143,39 @@ test.skipIf(!testDatabaseUrl)(
     }
   }
 );
+
+test.skipIf(!testDatabaseUrl)(
+  'calculator keys keep readable text when hovered, tapped and pressed',
+  async (t) => {
+    const { openCheckout } = await setup(t);
+    const rgb = (value: string) => value.replaceAll(' ', '');
+    const read = (key: ReturnType<Page['locator']>) =>
+      key.evaluate((element) => {
+        const style = getComputedStyle(element);
+        return { background: style.backgroundColor, color: style.color };
+      });
+
+    // A touch screen keeps :hover after a tap; the key must not turn dark with purple text.
+    const phone = await openCheckout({ viewport: { width: 360, height: 700 }, hasTouch: true });
+    await phone.locator('#open-sale-calculator').tap();
+    const six = phone.locator('.calculator-keys button[data-key="6"]');
+    const resting = await read(six);
+    await six.tap();
+    await phone.locator('#sale-calculator-title').tap();
+    expect(await read(six)).toEqual(resting);
+    expect(rgb((await read(phone.locator('#open-sale-calculator'))).background)).not.toBe(
+      'rgb(77,32,104)'
+    );
+
+    // A mouse gets a light hover and white text while pressed.
+    const desktop = await openCheckout({ viewport: { width: 900, height: 700 } });
+    await desktop.locator('#open-sale-calculator').click();
+    const key = desktop.locator('.calculator-keys button[data-key="6"]');
+    await key.hover();
+    expect(rgb((await read(key)).background)).toBe('rgb(233,223,241)');
+    expect(rgb((await read(key)).color)).toBe('rgb(101,42,136)');
+    await desktop.mouse.down();
+    expect(rgb((await read(key)).color)).toBe('rgb(255,255,255)');
+    await desktop.mouse.up();
+  }
+);
