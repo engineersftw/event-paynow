@@ -83,6 +83,9 @@ test.skipIf(!testDatabaseUrl)(
     await amount.fill('4.25');
     for (const close of ['Cancel', 'Escape']) {
       await opener.click();
+      // The calculator starts from the amount already in the field.
+      expect(await dialog.locator('output').textContent()).toBe('SGD 4.25');
+      await dialog.getByRole('button', { name: 'Clear' }).click();
       expect(await apply.isEnabled()).toBe(false);
       await enter(page, '1/0');
       expect(await apply.isEnabled()).toBe(false);
@@ -113,6 +116,7 @@ test.skipIf(!testDatabaseUrl)(
       const submission = page.locator('[name=submission]');
       const id = await submission.inputValue();
       await opener.click();
+      await dialog.getByRole('button', { name: 'Clear' }).click();
       await enter(page, sale.keys);
       expect(await dialog.locator('output').textContent()).toBe(`SGD ${sale.amount}`);
       await apply.click();
@@ -223,5 +227,54 @@ test.skipIf(!testDatabaseUrl)(
       ).toBe('manipulation');
       expect(await page.evaluate(() => visualViewport?.scale)).toBe(1);
     }
+  }
+);
+
+test.skipIf(!testDatabaseUrl)(
+  'the calculator opens with the amount already in the field',
+  async (t) => {
+    const { openCheckout } = await setup(t);
+    const page = await openCheckout({ viewport: { width: 360, height: 700 } });
+    const amount = page.getByLabel('Amount', { exact: true });
+    const dialog = page.getByRole('dialog', { name: 'Calculator' });
+    const opener = page.getByRole('button', { name: 'Calculator' });
+    const apply = dialog.getByRole('button', { name: 'Apply amount' });
+    const open = async (value: string) => {
+      await amount.fill(value);
+      await opener.click();
+      return {
+        entry: await dialog.locator('[data-entry]').textContent(),
+        total: await dialog.locator('output').textContent(),
+      };
+    };
+    const close = () => dialog.getByRole('button', { name: 'Cancel' }).click();
+
+    expect(await open('26')).toEqual({ entry: '26', total: 'SGD 26.00' });
+    // The shown amount can be used as it is, or continued with more keys.
+    expect(await apply.isEnabled()).toBe(true);
+    await enter(page, '+4=');
+    expect(await dialog.locator('output').textContent()).toBe('SGD 30.00');
+    await close();
+    expect(await amount.inputValue()).toBe('26');
+
+    expect(await open(' 12.5 ')).toEqual({ entry: '12.5', total: 'SGD 12.50' });
+    await page.keyboard.press('Backspace');
+    expect(await dialog.locator('output').textContent()).toBe('SGD 12.00');
+    await close();
+
+    expect(await open('007.10')).toEqual({ entry: '7.10', total: 'SGD 7.10' });
+    await close();
+
+    // Empty, zero or non-numeric fields start empty.
+    for (const value of ['', 'abc', '1,000', '1.234', '-5']) {
+      expect(await open(value), value).toEqual({ entry: '', total: '—' });
+      expect(await apply.isEnabled()).toBe(false);
+      await close();
+    }
+
+    // Applying the seeded amount unchanged keeps the field as it was.
+    await open('26');
+    await apply.click();
+    expect(await amount.inputValue()).toBe('26.00');
   }
 );

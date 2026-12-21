@@ -37,7 +37,7 @@ export function initializeSaleCalculator(
   };
 
   open.addEventListener('click', () => {
-    calculator.clear();
+    calculator.set(amount.value.trim());
     render();
     dialog.showModal();
   });

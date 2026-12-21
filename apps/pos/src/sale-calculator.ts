@@ -17,6 +17,13 @@ export function createSaleCalculator(maxCents: number) {
     error = undefined;
   }
 
+  /** Starts from an amount typed in the sale form; anything that is not a plain amount starts empty. */
+  function set(value: string) {
+    clear();
+    const amount = value.replace(/^0+(?=\d)/, '');
+    if (/^\d+(\.\d{0,2})?$/.test(amount) && amount.length <= 12) entry = amount;
+  }
+
   function operand(value: string): Fraction {
     const [whole = '', decimal = ''] = value.split('.');
     return { numerator: BigInt(whole + decimal), denominator: 10n ** BigInt(decimal.length) };
@@ -103,5 +110,5 @@ export function createSaleCalculator(maxCents: number) {
     return { entry, pending, status, amount };
   }
 
-  return { clear, press, read };
+  return { clear, set, press, read };
 }
