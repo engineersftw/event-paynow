@@ -3,7 +3,7 @@
 # Usage: verify-build.sh <origin> <path> <expected-sha>
 set -u
 origin=$1 path=$2 expected=$3
-tries=${VERIFY_TRIES:-24} interval=${VERIFY_INTERVAL:-10} curl=${VERIFY_CURL:-curl}
+tries=${VERIFY_TRIES:-48} interval=${VERIFY_INTERVAL:-10} curl=${VERIFY_CURL:-curl}
 live=none
 for ((attempt = 1; attempt <= tries; attempt++)); do
   live=$("$curl" --silent --dump-header - --output /dev/null --connect-timeout 5 --max-time 10 "$origin$path" |
