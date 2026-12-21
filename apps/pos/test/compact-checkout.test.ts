@@ -8,7 +8,7 @@ const preference = 'pos_checkout_header';
 const checkoutHeader = '#checkout-header';
 const tablet = { width: 1024, height: 600 };
 
-async function setUpCheckout(t: TestContext) {
+async function setUpCheckout(t: TestContext, name = 'North counter') {
   const pool = await testDatabase(t);
   const repo = new PosRepository(pool);
   const app = await httpApp(t, repo, undefined, true);
@@ -16,7 +16,7 @@ async function setUpCheckout(t: TestContext) {
   const account = await repo.account('https://identity.example', 'owner');
   const create = await app.post(
     '/shops/new',
-    { name: 'North counter', proxy: '91234567', registered: 'yes', recipient: 'North counter' },
+    { name, proxy: '91234567', registered: 'yes', recipient: 'North counter' },
     session
   );
   expect(create.status).toBe(303);
@@ -35,7 +35,7 @@ async function signInPage(page: Page, origin: string, session: string) {
 test.skipIf(!testDatabaseUrl)(
   'checkout fills the content width with recent payments below at every viewport',
   async (t) => {
-    const app = await setUpCheckout(t);
+    const app = await setUpCheckout(t, 'North counter with a long shop name for narrow screens');
     const browser = await chromium.launch();
     try {
       const page = await browser.newPage({ viewport: tablet });
@@ -74,6 +74,53 @@ test.skipIf(!testDatabaseUrl)(
         );
       };
 
+      const assertCompactCard = async (twoColumns: boolean) => {
+        const toggle = page.locator('.checkout-header-toggle');
+        for (const collapsed of [false, true]) {
+          expect(await toggle.ariaSnapshot()).toContain(collapsed ? 'Show header' : 'Hide header');
+          await assertLayout(twoColumns);
+          const padding = await page.locator('.checkout').evaluate((card) => {
+            const style = getComputedStyle(card);
+            const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+            return {
+              blockStart: parseFloat(style.paddingBlockStart),
+              blockEnd: parseFloat(style.paddingBlockEnd),
+              inlineStart: parseFloat(style.paddingInlineStart),
+              inlineEnd: parseFloat(style.paddingInlineEnd),
+              rem,
+            };
+          });
+          expect(padding.blockStart).toBe(padding.rem);
+          expect(padding.blockEnd).toBe(padding.rem);
+          const standardPadding = Math.min(
+            2.5 * padding.rem,
+            Math.max(1.25 * padding.rem, page.viewportSize()!.width * 0.04)
+          );
+          expect(padding.inlineStart).toBeCloseTo(standardPadding, 1);
+          expect(padding.inlineEnd).toBeCloseTo(standardPadding, 1);
+          if (collapsed) {
+            const icon = (await toggle.boundingBox())!;
+            const sale = (await page.locator('.checkout').boundingBox())!;
+            expect(icon.width).toBeGreaterThanOrEqual(44);
+            expect(icon.height).toBeGreaterThanOrEqual(44);
+            expect(icon.x + icon.width / 2).toBeGreaterThan(sale.x + sale.width / 2);
+            expect(icon.x + icon.width).toBeLessThanOrEqual(sale.x + sale.width);
+            expect(icon.y).toBeLessThanOrEqual(sale.y + padding.rem);
+            for (const selector of ['.checkout .store-name', '.checkout h1', '.checkout-form']) {
+              const content = (await page.locator(selector).boundingBox())!;
+              const overlaps =
+                icon.x < content.x + content.width &&
+                icon.x + icon.width > content.x &&
+                icon.y < content.y + content.height &&
+                icon.y + icon.height > content.y;
+              expect(overlaps, selector).toBe(false);
+            }
+          }
+          await toggle.click();
+        }
+      };
+
+      await assertCompactCard(true);
       for (const viewport of [tablet, { width: 1440, height: 900 }, { width: 768, height: 900 }]) {
         await page.setViewportSize(viewport);
         await assertLayout(true);
@@ -86,7 +133,7 @@ test.skipIf(!testDatabaseUrl)(
       await page.setViewportSize({ width: 320, height: 650 });
       await page.reload();
       expect(await page.locator('html').getAttribute('data-text')).toBe('larger');
-      await assertLayout(false);
+      await assertCompactCard(false);
 
       const deactivate = await app.post(
         '/store/status',
@@ -157,6 +204,20 @@ test.skipIf(!testDatabaseUrl)(
       expect(await headerToggle.ariaSnapshot()).toContain('Hide header');
       await headerToggle.tap();
       expect(await headerToggle.ariaSnapshot()).toContain('Show header');
+      const collapsedBar = await page.locator('header').evaluate((element) => {
+        const style = getComputedStyle(element);
+        return {
+          height: element.getBoundingClientRect().height,
+          background: style.backgroundColor,
+          divider: style.borderBottomWidth,
+        };
+      });
+      expect(collapsedBar).toEqual({ height: 0, background: 'rgba(0, 0, 0, 0)', divider: '0px' });
+      expect(
+        await page
+          .locator('.checkout-header-show')
+          .evaluate((label) => getComputedStyle(label).clipPath)
+      ).toBe('inset(50%)');
       expect(await page.locator('.topbar').isVisible()).toBe(false);
       expect((await amount.boundingBox())!.y).toBeLessThan(expandedAmount);
       await headerToggle.press('Tab');

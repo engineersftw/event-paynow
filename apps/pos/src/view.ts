@@ -681,7 +681,7 @@ export function voidPaymentPage(locale: Locale, payment: Payment, shop?: Shop) {
 export const stylesheet = `
 :root{font-family:Geist,system-ui,sans-serif;color:#20172b;background:#f6f3f8;line-height:1.5;--accent:#652a88;--line:#e6deed}
 *,*::before,*::after{box-sizing:border-box}
-body{margin:0} header{background:#fff;border-bottom:1px solid var(--line)}
+body{margin:0;--checkout-toggle-size:44px} header{background:#fff;border-bottom:1px solid var(--line)}
 .topbar{max-width:72rem;margin:auto;display:flex;align-items:flex-start;gap:.65rem;padding:.85rem clamp(.75rem,3.5vw,2.5rem)}
 .header-row{flex:1;min-width:0;display:flex;align-items:center;flex-wrap:wrap;gap:.65rem 1.1rem}
 .brand{display:inline-flex;align-items:center;min-width:0;min-height:2.5rem}
@@ -707,7 +707,15 @@ html[data-text=large]{font-size:125%}html[data-text=larger]{font-size:150%}
 .icon{flex:none;width:1.1em;height:1.1em}
 main{max-width:72rem;margin:auto;padding:clamp(1rem,5vw,3rem)}
 .checkout-main{padding-block-start:1rem}
-.checkout-header{--checkout-toggle-size:44px;position:relative;max-width:72rem;margin:auto;padding-inline:clamp(.75rem,3.5vw,2.5rem)}
+.checkout-header{position:relative;max-width:72rem;margin:auto}
+header:has(>.checkout-header:not([open])){background:transparent;border-bottom:0}
+.checkout-header:not([open]) .checkout-header-toggle{
+  position:absolute;z-index:1;inset-block-start:1.375rem;inset-inline-end:calc(clamp(1rem,5vw,3rem) + .5rem);
+  border:1px solid var(--line);border-radius:.65rem;background:#fff;box-shadow:0 2px 6px #20172b26
+}
+header:has(>.checkout-header:not([open]))+.checkout-main .checkout :is(.store-name,h1){
+  margin-inline-end:calc(var(--checkout-toggle-size) + .5rem)
+}
 .checkout-header[open]{padding-inline:0 calc(var(--checkout-toggle-size) + .5rem)}
 .checkout-header-toggle{
   display:flex;align-items:center;justify-content:center;gap:.6rem;margin-inline-start:auto;
@@ -718,12 +726,13 @@ main{max-width:72rem;margin:auto;padding:clamp(1rem,5vw,3rem)}
 .checkout-header-toggle:focus-visible{outline:3px solid #9f6bbe;outline-offset:-3px;border-radius:.65rem}
 .checkout-header-chevron{width:.55rem;height:.55rem;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg);margin-block-end:.25rem}
 .checkout-header-hide,.checkout-header[open] .checkout-header-show{display:none}
-.checkout-header[open] .checkout-header-hide{display:block;position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.checkout-header[open] .checkout-header-hide,.checkout-header:not([open]) .checkout-header-show{display:block;position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .checkout-header[open] .checkout-header-toggle{position:absolute;inset-inline-end:.4rem;inset-block-start:50%;transform:translateY(-50%);border:1px solid var(--line);border-radius:.65rem}
 .checkout-header[open] .checkout-header-chevron{transform:rotate(225deg);margin-block: .25rem 0}
 h1,h2,p{margin:0 0 1rem}h1{font-size:clamp(1.7rem,4vw,2.7rem);line-height:1.12;letter-spacing:-.04em}h2{font-size:1.1rem;letter-spacing:-.015em}
 a{color:var(--accent)}a:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid #9f6bbe;outline-offset:3px}
 .card{background:#fff;border:1px solid var(--line);border-radius:1.4rem;padding:clamp(1.25rem,4vw,2.5rem);min-width:0}
+.checkout{padding-block:1rem}
 .landing{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);max-width:66rem;margin:clamp(.4rem,4vh,2rem) auto 0;border:1px solid var(--line);border-radius:1.65rem;overflow:hidden;background:#fff}
 .landing-intro{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;background:#36154d;color:#fff;padding:clamp(1.55rem,5vw,3.75rem)}
 .landing-intro h1{font-size:clamp(2.25rem,6vw,4.15rem);line-height:1.06;letter-spacing:-.055em;margin-bottom:1rem;text-wrap:balance}
