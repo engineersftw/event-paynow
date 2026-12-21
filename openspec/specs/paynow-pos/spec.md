@@ -287,7 +287,7 @@ When expanded in landscape orientation, the POS SHALL align the logo, shop name,
 
 ### Requirement: Shopkeepers can collapse the checkout header
 
-Only signed-in checkout SHALL offer a header toggle at every screen size. The POS SHALL start expanded by default and remember the choice in the current browser across sales and reloads. When collapsed, checkout SHALL remove the header bar and show an icon-only Show header control at the top right, keeping the shop name visible. Both states SHALL support touch and keyboard operation with English and Simplified Chinese labels.
+Signed-in checkout and the payment page SHALL offer a header toggle at every screen size. The POS SHALL start expanded by default and remember the choice in the current browser across sales, payments and reloads, using one preference for both pages. When collapsed, the page SHALL remove the header bar and show an icon-only Show header control at the top right, keeping the shop name visible and clear of the control. Both states SHALL support touch and keyboard operation with English and Simplified Chinese labels.
 
 #### Scenario: A shopkeeper needs more room while entering a sale
 - **WHEN** the shopkeeper activates Hide header with an amount, description and payment method entered
@@ -303,19 +303,28 @@ Only signed-in checkout SHALL offer a header toggle at every screen size. The PO
 - **THEN** checkout opens collapsed in that browser
 - **AND** after Show header is selected, subsequent checkouts open expanded
 
+#### Scenario: The header choice follows the shopkeeper to the payment page
+- **WHEN** the shopkeeper hides the header at checkout and generates a QR, or opens a payment from Recent payments
+- **THEN** the payment page opens with the header collapsed
+- **AND** showing the header there makes checkout open expanded afterwards
+
+#### Scenario: A payment of any status is opened
+- **WHEN** a pending, received, voided, cash or inactive-shop payment is opened
+- **THEN** its page offers the same Hide header and Show header control and applies the stored choice
+
 #### Scenario: A different page or browser is opened
-- **WHEN** a browser with a collapsed checkout opens the public home, payment details, reports, settings, shop selection or Profile
+- **WHEN** a browser with a collapsed header opens the public home, reports, settings, shop selection, the void confirmation or Profile
 - **THEN** that page shows its regular header without the toggle
-- **AND** another browser with no preference starts checkout expanded
+- **AND** another browser with no preference starts checkout and the payment page expanded
 
 #### Scenario: The preference cannot be read or saved
 - **WHEN** browser storage is unavailable or contains an unsupported value
-- **THEN** checkout starts expanded and the shopkeeper can still hide and restore the header on the page
+- **THEN** the page starts expanded and the shopkeeper can still hide and restore the header on the page
 
 #### Scenario: Collapsed checkout is viewed on a narrow screen
-- **WHEN** checkout is collapsed at 320 CSS pixels wide with Extra large text
+- **WHEN** checkout or the payment page is collapsed at 320 CSS pixels wide with Extra large text
 - **THEN** the icon has a localized accessible name and a touch target at least 44 by 44 CSS pixels
-- **AND** the icon stays clear of the shop name, New sale heading and form controls without introducing horizontal scrolling
+- **AND** the icon stays clear of the shop name, headings, amount and form controls without introducing horizontal scrolling
 
 ### Requirement: Checkout uses compact spacing above the sale form
 
@@ -976,3 +985,20 @@ When the POS Worker has a release build configured, it SHALL check the build rep
 #### Scenario: The release build check passes after a busy deploy
 - **WHEN** a release is deployed while the POS is in use and the workflow then checks the public health endpoint
 - **THEN** the endpoint reports the released build within the check's retry period
+
+### Requirement: The payment page uses compact spacing
+
+The payment page SHALL place its card within 1 rem of the expanded header and SHALL use less top and bottom padding in that card than the standard card style, while keeping its horizontal padding, width and contents. Collapsing the header SHALL reclaim its space without obscuring the card or introducing horizontal page scrolling.
+
+#### Scenario: A phone shows a pending payment
+- **WHEN** a pending PayNow payment is opened at 390 by 700 CSS pixels with Standard text and the header collapsed
+- **THEN** the amount and the whole QR code are visible without scrolling
+
+#### Scenario: The header is expanded
+- **WHEN** the payment page is opened with the header expanded
+- **THEN** the gap between the header and the payment card is at most 16 CSS pixels
+- **AND** the card's top and bottom padding are no more than 1 rem
+
+#### Scenario: The viewport is narrow with large text
+- **WHEN** the payment page is opened at 320 CSS pixels with Extra large text in either header state
+- **THEN** nothing scrolls sideways and the actions remain reachable

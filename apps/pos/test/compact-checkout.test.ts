@@ -308,8 +308,9 @@ test.skipIf(!testDatabaseUrl)(
         if (method === 'Cash') await page.locator('label[for=method-cash]').click();
         await page.locator('.checkout button.primary').click();
         expect(new URL(page.url()).pathname).toMatch(/^\/payments\/[A-Z2-7]{10}$/);
-        expect(await disclosure.count()).toBe(0);
-        expect(await page.locator('.topbar').isVisible()).toBe(true);
+        // The payment page shares the header and its stored choice.
+        expect(await disclosure.count()).toBe(1);
+        expect(await isOpen()).toBe(false);
         if (method === 'PayNow') {
           await page.getByRole('button', { name: 'Mark as received' }).click();
         }

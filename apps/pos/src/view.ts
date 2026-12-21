@@ -111,7 +111,8 @@ export function page(
   signedIn = false,
   returnTo = '/',
   shop?: Shop,
-  checkoutNonce?: string
+  checkoutNonce?: string,
+  withCalculator = true
 ) {
   const copy = messages[locale];
   const title = `${typeof heading === 'string' ? heading : heading.text} · PayNow POS`;
@@ -172,7 +173,7 @@ ${
 <form class="language-switch" method="post" action="/language" aria-label="${copy.language}">
 <input type="hidden" name="returnTo" value="${escapeHtml(returnTo)}">${languageButtons}
 </form></details>${signedIn ? `<a href="/profile" class="profile-link" aria-label="${copy.profile}"${returnTo === '/profile' ? ' aria-current="page"' : ''}>${profileIcon}</a>` : ''}</div></div>
-${checkoutNonce ? `</details><script nonce="${escapeHtml(checkoutNonce)}">${checkoutHeaderScript}${checkoutCalculatorScript}</script>` : ''}</header><main${checkoutNonce ? ' class="checkout-main"' : ''}>${content}</main></body></html>`;
+${checkoutNonce ? `</details><script nonce="${escapeHtml(checkoutNonce)}">${checkoutHeaderScript}${withCalculator ? checkoutCalculatorScript : ''}</script>` : ''}</header><main${checkoutNonce ? ' class="checkout-main"' : ''}>${content}</main></body></html>`;
 }
 
 export function profilePage(locale: Locale, shop?: Shop) {
@@ -639,12 +640,14 @@ export function paymentPage(
     qrImage,
     shop,
     people,
+    nonce,
   }: {
     shop?: Shop | undefined;
     people?: Map<string, Person> | undefined;
     error?: string;
     editAmount?: string;
     qrImage?: string | undefined;
+    nonce?: string | undefined;
   } = {}
 ) {
   const copy = messages[locale];
@@ -710,7 +713,9 @@ ${
 </section>`,
     true,
     `/payments/${payment.reference}`,
-    shop
+    shop,
+    nonce,
+    false
   );
 }
 
@@ -772,6 +777,9 @@ header:has(>.checkout-header:not([open])){background:transparent;border-bottom:0
 header:has(>.checkout-header:not([open]))+.checkout-main .checkout :is(.store-name,h1){
   margin-inline-end:calc(var(--checkout-toggle-size) + .5rem)
 }
+header:has(>.checkout-header:not([open]))+.checkout-main .payment :is(.store-name,.total){
+  margin-inline:calc(var(--checkout-toggle-size) + .5rem)
+}
 .checkout-header[open]{padding-inline:0 calc(var(--checkout-toggle-size) + .5rem)}
 .checkout-header-toggle{
   display:flex;align-items:center;justify-content:center;gap:.6rem;margin-inline-start:auto;
@@ -808,7 +816,7 @@ button,.button{display:inline-flex;align-items:center;justify-content:center;min
 @media(min-width:768px){
   .checkout-form{grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr))}
 }
-.payment{max-width:31rem;margin:clamp(.25rem,4vh,2rem) auto}.recent{padding:clamp(1.2rem,3vw,1.75rem)}.recent ul{list-style:none;margin:0;padding:0}
+.payment{max-width:31rem;margin:0 auto;padding-block:1rem}.recent{padding:clamp(1.2rem,3vw,1.75rem)}.recent ul{list-style:none;margin:0;padding:0}
 .recent li+li{border-top:1px solid var(--line)}.recent a{display:flex;align-items:center;justify-content:space-between;gap:.55rem;padding:.65rem .25rem;text-decoration:none;color:inherit}
 .recent a>span:first-child{min-width:0;overflow-wrap:anywhere}.recent .badge{flex:none}.recent a:hover strong{text-decoration:underline}.recent small{display:block;color:#645a70}.recent .badge{margin:0}
 .active-shop{max-width:min(15rem,100%);overflow-wrap:anywhere;font-size:1.15rem;font-weight:700}.store-name{font-size:.88rem;letter-spacing:.04em;font-weight:600;color:#645a70;margin-bottom:.7rem;overflow-wrap:anywhere}
