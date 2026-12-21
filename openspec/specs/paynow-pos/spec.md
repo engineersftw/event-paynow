@@ -128,7 +128,7 @@ The release workflow SHALL apply pending POS migrations to its dedicated Supabas
 
 ### Requirement: Production releases report public POS readiness
 
-After publishing, the workflow SHALL check the POS health endpoint on the configured public hostname and report failure if the endpoint does not respond successfully within a bounded retry period. The health endpoint SHALL report the running build in an `X-POS-Build` response header, with the release's commit SHA in production and `dev` when none is configured, and its body SHALL remain `OK`. The workflow SHALL also report failure if, within the retry period, the public endpoint does not report the commit that was just deployed.
+After publishing, the workflow SHALL check public `/healthz` on the configured hostname and serving storefront. It SHALL fail unless the endpoint returns success and reports the deployed commit within a bounded retry period. The endpoint SHALL return `OK` and report the running build in `X-POS-Build`, using the production commit SHA or `dev` when no build is configured. Placement query parameters SHALL have no effect on storefront selection.
 
 #### Scenario: Container becomes ready
 - **WHEN** the deployed POS responds successfully at its public health endpoint and reports the deployed commit
@@ -149,6 +149,10 @@ After publishing, the workflow SHALL check the POS health endpoint on the config
 #### Scenario: A local run reports no release
 - **WHEN** the POS runs outside a release
 - **THEN** `/healthz` responds `OK` and reports the build as `dev`
+
+#### Scenario: A caller includes a placement query
+- **WHEN** a caller requests public health with a placement query parameter
+- **THEN** the health request uses the same storefront selection as plain `/healthz`
 
 ### Requirement: Checkout accepts an optional transaction description
 

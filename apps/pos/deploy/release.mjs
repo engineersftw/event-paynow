@@ -56,8 +56,8 @@ switch (process.argv[2]) {
     if (!['true', 'false'].includes(sharedShops))
       throw new Error('Set POS_SHARED_SHOPS to true or false');
     const placement = env.POS_CONTAINER_PLACEMENT || 'current';
-    if (!['current', 'probe-apac-se', 'apac-se'].includes(placement)) {
-      throw new Error('Set POS_CONTAINER_PLACEMENT to current, probe-apac-se, or apac-se');
+    if (!['current', 'apac-se'].includes(placement)) {
+      throw new Error('Set POS_CONTAINER_PLACEMENT to current or apac-se');
     }
     config.vars = {
       POS_ORIGIN: origin,
