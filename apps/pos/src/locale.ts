@@ -141,6 +141,8 @@ const english = {
   invalidStore:
     'Enter a store name and a valid PayNow UEN or mobile number, then confirm its registration.',
   checkout: 'Checkout',
+  hideHeader: 'Hide header',
+  showHeader: 'Show header',
   newSale: 'New sale',
   amount: 'Amount',
   description: 'Description (optional)',
@@ -314,6 +316,8 @@ export const messages: Record<Locale, typeof english> = {
     invalidStore:
       '请输入店铺名称和有效的 PayNow 企业注册编号（UEN）或手机号码，再确认它已注册 PayNow。',
     checkout: '收银',
+    hideHeader: '隐藏页眉',
+    showHeader: '显示页眉',
     newSale: '新建交易',
     amount: '金额',
     description: '备注（选填）',
