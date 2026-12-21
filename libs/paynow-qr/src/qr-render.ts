@@ -1,5 +1,5 @@
-import qrcode from 'qrcode-generator';
 import { isLogoOpaque, LOGO_COLOR, logoHeight, logoWidth } from './paynow-logo.js';
+import { qrLayout } from './qr-layout.js';
 import { bandHeight, renderTextBand } from './text-band.js';
 
 /**
@@ -18,30 +18,22 @@ import { bandHeight, renderTextBand } from './text-band.js';
  * @returns BMP image as Uint8Array.
  */
 export async function renderQrPng(payload: string, lines: string[] = []): Promise<Uint8Array> {
-  // Generate QR matrix using qrcode-generator.
-  // Type 0 = auto-detect version, "H" = 30% error correction (headroom for
-  // the center logo overlay).
-  const qr = qrcode(0, 'H');
-  qr.addData(payload);
-  qr.make();
-
-  const moduleCount = qr.getModuleCount();
+  const {
+    qr,
+    moduleCount,
+    margin,
+    centerX,
+    centerY,
+    logoBoxW,
+    logoBoxH,
+    halfLogoW,
+    halfLogoH,
+    halfClearW,
+    halfClearH,
+  } = qrLayout(payload);
   // 8 px/module (design §3: 8–12) keeps the uncompressed BMP under 1MB even at
   // error-correction level H + the center logo overlay.
   const scale = 8;
-  const margin = 2; // modules of white border
-
-  // Center logo geometry (in modules), preserving the logo's aspect ratio.
-  const logoAspect = logoWidth / logoHeight;
-  const logoBoxW = Math.max(4, Math.floor(moduleCount * 0.24));
-  const logoBoxH = Math.max(2, Math.floor(logoBoxW / logoAspect));
-  const logoPad = 1; // modules of white padding around the logo
-  const centerX = moduleCount / 2;
-  const centerY = moduleCount / 2;
-  const halfLogoW = logoBoxW / 2;
-  const halfLogoH = logoBoxH / 2;
-  const halfClearW = halfLogoW + logoPad;
-  const halfClearH = halfLogoH + logoPad;
 
   const imageSize = moduleCount + margin * 2;
   const pixelSize = imageSize * scale;
