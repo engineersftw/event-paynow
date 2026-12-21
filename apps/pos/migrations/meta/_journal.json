@@ -57,6 +57,13 @@
       "when": 1797780798084,
       "tag": "0007_recipient_name",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797825104383,
+      "tag": "0008_reset_trail",
+      "breakpoints": true
     }
   ]
 }

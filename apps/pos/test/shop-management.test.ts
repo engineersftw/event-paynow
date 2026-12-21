@@ -127,7 +127,7 @@ test.skipIf(!testDatabaseUrl)('a stranger cannot change another shop status', as
 test.skipIf(!testDatabaseUrl)(
   'reset deletes only the typed-and-confirmed shop sales',
   async (t) => {
-    const { repo, app, session, founder, northShop, southShop } = await setup(t);
+    const { pool, repo, app, session, founder, northShop, southShop } = await setup(t);
     await app.post('/shops/select', { shop: northShop.id }, session);
     await sell(app, session, northShop.id);
     await app.post(
@@ -161,6 +161,7 @@ test.skipIf(!testDatabaseUrl)(
     );
     assert.equal((await repo.recent({ shopId: northShop.id, account: founder })).length, 2);
 
+    assert.doesNotMatch(await (await app.get('/store', session)).text(), /Last reset/);
     assert.equal(
       (await app.post('/store/reset', { shop: northShop.id, confirm: 'North counter' }, session))
         .status,
@@ -170,6 +171,18 @@ test.skipIf(!testDatabaseUrl)(
     assert.equal((await repo.recent({ shopId: southShop.id, account: founder })).length, 1);
     assert.equal((await repo.shop(founder, northShop.id))?.display_name, 'North counter');
     assert.match(await (await app.get('/', session)).text(), /No payments|name="amount"/);
+
+    // The reset is recorded and shown in Store settings, in both languages.
+    const trail = await (await app.get('/store', session)).text();
+    assert.match(trail, /Last reset [^<]+ SGT by User founder\./);
+    assert.match(
+      await (await app.get('/store', `${session}; pos_locale=zh-Hans-SG`)).text(),
+      /上次重置：[^<]+（新加坡时间），操作人：User founder。/
+    );
+    assert.deepEqual(
+      (await pool.query('SELECT last_reset_by FROM stores WHERE id = $1', [northShop.id])).rows[0],
+      { last_reset_by: founder }
+    );
 
     // Reset is also allowed on an inactive shop.
     await sell(app, session, northShop.id);

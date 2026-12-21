@@ -252,7 +252,7 @@ function inviteSection(locale: Locale, shop: Shop, link?: string) {
 function teamSection(
   locale: Locale,
   shop: Shop,
-  team: { members: Member[]; you: string; link?: string }
+  team: { members: Member[]; you: string; link?: string; reset?: ResetTrail | undefined }
 ) {
   const copy = messages[locale];
   const rows = team.members
@@ -268,16 +268,18 @@ function teamSection(
     .join('');
   return `<section class="card single team"><h2>${copy.shopkeepers}</h2>
 <ul class="members">${rows}</ul>${team.members.length < 2 ? `<p class="muted">${copy.lastShopkeeper}</p>` : ''}
-${inviteSection(locale, shop, team.link)}</section>${manageSection(locale, shop)}`;
+${inviteSection(locale, shop, team.link)}</section>${manageSection(locale, shop, team.reset)}`;
 }
 
-function manageSection(locale: Locale, shop: Shop) {
+type ResetTrail = Person & { at: Date };
+
+function manageSection(locale: Locale, shop: Shop, reset?: ResetTrail) {
   const copy = messages[locale];
   const toggle = shop.is_active
     ? `<p class="muted">${copy.deactivateHelp}</p><form method="post" action="/store/status">${shopField(shop)}<input type="hidden" name="active" value="no"><button class="quiet-button">${copy.deactivateShop}</button></form>`
     : `<p class="muted">${copy.reactivateHelp}</p><form method="post" action="/store/status">${shopField(shop)}<input type="hidden" name="active" value="yes"><button>${copy.reactivateShop}</button></form>`;
   return `<section class="card single manage"><h2>${copy.manageShop}</h2>${toggle}
-<h2>${copy.resetSales}</h2><p class="muted">${copy.resetHelp}</p><a class="button danger" href="/store/reset">${copy.resetSales}</a></section>`;
+<h2>${copy.resetSales}</h2><p class="muted">${copy.resetHelp}</p>${reset ? `<p class="muted">${escapeHtml(copy.lastReset(timestamp[locale].format(reset.at), reset.name ?? reset.email ?? copy.unnamedShopkeeper))}</p>` : ''}<a class="button danger" href="/store/reset">${copy.resetSales}</a></section>`;
 }
 
 export function resetSalesPage(locale: Locale, shop: Shop, error?: string) {
@@ -382,7 +384,7 @@ export function storePage(
   error?: string,
   shop?: Shop,
   create = false,
-  team?: { members: Member[]; you: string; link?: string }
+  team?: { members: Member[]; you: string; link?: string; reset?: ResetTrail | undefined }
 ) {
   const copy = messages[locale];
   return page(
