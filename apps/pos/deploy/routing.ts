@@ -15,17 +15,7 @@ export function routePosRequest(request: Request, env: PosRoutingEnv) {
     return new Response('Not found', { status: 404 });
   }
 
-  const mode = env.POS_CONTAINER_PLACEMENT;
-  const probe = url.pathname === '/healthz' && url.searchParams.get('placement') === 'apac-se';
-  if (probe) {
-    if (mode !== 'probe-apac-se' || request.method !== 'GET') {
-      return new Response('Not found', { status: 404 });
-    }
-    // Warm the candidate with a health request that carries no caller headers or session.
-    request = new Request(new URL('/healthz', url));
-  }
-
-  if (probe || mode === 'apac-se') {
+  if (env.POS_CONTAINER_PLACEMENT === 'apac-se') {
     return env.POS.getByName('storefront-apac-se', { locationHint: 'apac-se' }).fetch(request);
   }
   return env.POS.getByName('storefront').fetch(request);

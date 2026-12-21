@@ -211,7 +211,7 @@ Create a `pos-production` GitHub environment and restrict deployments to the `ma
 | Name | Kind | Value |
 | --- | --- | --- |
 | `POS_ORIGIN` | Variable | `https://pos-paynow.engineers.sg` with no port, path, or trailing slash. |
-| `POS_CONTAINER_PLACEMENT` | Variable | `current` by default. Use `probe-apac-se` to test Southeast Asia and `apac-se` to route checkout traffic to the tested instance. |
+| `POS_CONTAINER_PLACEMENT` | Variable | `current` by default. Set `apac-se` to route traffic to the Southeast Asia storefront. |
 | `POS_SUPABASE_PROJECT_REF` | Variable | The project ref from the POS project dashboard URL. |
 | `GOOGLE_CLIENT_ID` | Variable | Google OAuth web client ID. |
 | `GOOGLE_CLIENT_SECRET` | Secret | Google OAuth web client secret. |
@@ -228,10 +228,10 @@ Use the session pooler URLs from Supabase with the correct credentials and proje
 2. Check the workflow's public readiness step. On the first release, verify that the database has the POS tables and that `__drizzle_migrations` records the baseline and subsequent migrations, and confirm the workflow verified the [Express table grants](#create-the-express-database-login). Run the [checkout smoke test](#5-verify-before-using-the-pos-at-the-counter) to verify Google sign-in and Supabase reads and writes.
 3. If publication or readiness fails, inspect the failed stage and the Cloudflare Worker and Container logs. Correct the cause and dispatch again. Drizzle skips recorded migrations. If an app rollback is needed, redeploy the previous compatible Worker version and retain the database and migration history. Keep schema changes compatible with the serving app so it can continue to run during migration and recovery.
 
-### Verify Southeast Asia placement before switching traffic
+### Configure storefront placement
 
-1. Set `POS_CONTAINER_PLACEMENT=probe-apac-se` in `pos-production` and run **Deploy POS**. Normal requests continue to use `storefront`. The workflow warms `storefront-apac-se` through `GET /healthz?placement=apac-se`.
-2. In Cloudflare **Workers & Pages → Containers**, open `paynow-pos-poscontainer` and inspect the running `storefront-apac-se` instance. Verify its actual location and compare both health URLs from the shop's network while the Containers are warm. The Southeast Asia hint is applied when the Durable Object is first created, and Cloudflare can start the Container in another location. [Durable Object location hints](https://developers.cloudflare.com/durable-objects/reference/data-location/#provide-a-location-hint) · [Container placement](https://developers.cloudflare.com/containers/concepts/placement/)
-3. If placement and latency are suitable, set `POS_CONTAINER_PLACEMENT=apac-se` and deploy again. The public health check now goes to `storefront-apac-se`. Verify the running instance location again after cutover and run the checkout smoke test. To route back to `storefront`, set the variable to `current` and redeploy.
+1. Set `POS_CONTAINER_PLACEMENT=apac-se` in `pos-production` and run **Deploy POS**. The workflow verifies the serving storefront at public `/healthz`.
+2. In Cloudflare **Workers & Pages → Containers**, open `paynow-pos-poscontainer` and verify the running `storefront-apac-se` instance's location. Cloudflare applies the Southeast Asia hint when it first creates the Durable Object and may place the container in another location. Run the [checkout smoke test](#5-verify-before-using-the-pos-at-the-counter) after the release.
+3. To route traffic back to `storefront`, set the variable to `current` and redeploy.
 
 POS pages use a versioned stylesheet that browsers can reuse across navigations. Signed-in pages and payment QRs still send `Cache-Control: no-store`.

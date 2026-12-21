@@ -18,7 +18,7 @@ function routing(placement?: string) {
 }
 
 describe('POS Container placement', () => {
-  it.each([undefined, 'current', 'probe-apac-se'])(
+  it.each([undefined, 'current'])(
     'keeps checkout on the current instance in mode %s',
     (placement) => {
       const { env, fetch, getByName } = routing(placement);
@@ -29,22 +29,24 @@ describe('POS Container placement', () => {
     }
   );
 
-  it('warms only the named candidate in probe mode without forwarding cookies', () => {
-    const { env, fetch, getByName } = routing('probe-apac-se');
-    const probe = new Request(`${origin}/healthz?placement=apac-se`, {
-      headers: { cookie: 'pos_session=test', authorization: 'Bearer test' },
-    });
-    routePosRequest(probe, env);
-    expect(getByName).toHaveBeenCalledExactlyOnceWith('storefront-apac-se', {
-      locationHint: 'apac-se',
-    });
-    const forwarded = fetch.mock.calls[0]?.[0];
-    expect(forwarded?.url).toBe(`${origin}/healthz`);
-    expect([...forwarded!.headers]).toEqual([]);
-    expect(routePosRequest(new Request(probe.url, { method: 'POST' }), env)).toMatchObject({
-      status: 404,
-    });
-    expect(getByName).toHaveBeenCalledTimes(1);
+  it.each([
+    ['current', 'storefront'],
+    ['apac-se', 'storefront-apac-se'],
+  ])('routes health to the serving storefront in mode %s', (placement, storefront) => {
+    const { env, fetch, getByName } = routing(placement);
+    const health = new Request(`${origin}/healthz`);
+    const legacyHealth = new Request(`${origin}/healthz?placement=apac-se`);
+    routePosRequest(health, env);
+    routePosRequest(legacyHealth, env);
+    expect(getByName.mock.calls).toEqual(
+      placement === 'apac-se'
+        ? [
+            [storefront, { locationHint: 'apac-se' }],
+            [storefront, { locationHint: 'apac-se' }],
+          ]
+        : [[storefront], [storefront]]
+    );
+    expect(fetch.mock.calls).toEqual([[health], [legacyHealth]]);
   });
 
   it('uses the tested candidate for ordinary traffic after cutover', () => {
@@ -55,9 +57,6 @@ describe('POS Container placement', () => {
       locationHint: 'apac-se',
     });
     expect(fetch).toHaveBeenCalledExactlyOnceWith(checkout);
-    expect(routePosRequest(new Request(`${origin}/healthz?placement=apac-se`), env)).toMatchObject({
-      status: 404,
-    });
     expect(routePosRequest(new Request('https://other.example.test/'), env)).toMatchObject({
       status: 404,
     });
