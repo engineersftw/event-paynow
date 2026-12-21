@@ -474,11 +474,11 @@ function saleCalculatorDialog(copy: (typeof messages)[Locale]) {
 <h2 id="sale-calculator-title" tabindex="-1" autofocus>${labels.title}</h2>
 <div class="calculator-display">
 <span data-entry aria-hidden="true"></span>
+<div class="calculator-result">
 <output data-preview aria-label="${labels.payable}">—</output>
-</div>
-<div class="calculator-status-slot">
 <p class="calculator-status" role="status" data-status data-range="${escapeHtml(copy.invalidAmount)}" data-divide-by-zero="${escapeHtml(labels.divideByZero)}" data-too-large="${escapeHtml(labels.tooLarge)}"></p>
 <div class="calculator-status calculator-status-sizer" aria-hidden="true"><span>${escapeHtml(copy.invalidAmount)}</span><span>${escapeHtml(labels.divideByZero)}</span><span>${escapeHtml(labels.tooLarge)}</span></div>
+</div>
 </div>
 <div class="calculator-keys" role="group" aria-label="${labels.keypad}">
 ${keys.map(([key, symbol, name]) => `<button type="button" data-key="${key}" aria-label="${name}">${symbol}</button>`).join('')}
@@ -911,10 +911,11 @@ button,.button{display:inline-flex;align-items:center;justify-content:center;min
 .calculator-display span,.calculator-display output{display:block}.calculator-display output{font-weight:700}
 .calculator-display [data-entry],.calculator-display output{height:1.5em;line-height:1.5em;overflow:hidden;white-space:nowrap}
 .calculator-display [data-entry]{display:flex;justify-content:flex-end}
-.calculator-status-slot{display:grid;margin:.45rem 0}
-.calculator-status-slot>*{grid-area:1/1;margin:0}
-.calculator-status{color:#962139;font-size:.8rem}
+.calculator-result{display:grid}
+.calculator-result>*{grid-area:1/1;align-self:start;margin:0}
+.calculator-status{color:#962139;font-size:.8rem;line-height:1.3}
 .calculator-status-sizer{display:grid;visibility:hidden;pointer-events:none}.calculator-status-sizer>span{grid-area:1/1}
+.calculator-display:has([data-status]:not(:empty)) output{visibility:hidden}
 html,.sale-calculator,.sale-calculator button{touch-action:manipulation}
 .calculator-keys,.calculator-edits,.calculator-actions{display:grid;gap:.35rem;margin-top:.5rem}
 .calculator-keys{grid-template-columns:repeat(4,minmax(0,1fr))}
