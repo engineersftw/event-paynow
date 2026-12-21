@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { paymentReferenceFromPayload } from '@event-paynow/paynow-qr';
+import { paymentReferenceFromPayload, renderQrSvg } from '@event-paynow/paynow-qr';
 import jsQR from 'jsqr';
 import { PNG } from 'pngjs';
 import { test } from 'vitest';
@@ -174,14 +174,17 @@ test.skipIf(!testDatabaseUrl)(
       chineseHtml,
       /&lt;订单&gt;.*使用银行应用扫描二维码，支付 SGD 12\.50.*交易参考编号/s
     );
-    const inlinePng = /src="data:image\/png;base64,([^"]+)"/;
-    const encoded = chineseHtml.match(inlinePng)?.[1];
-    assert.ok(encoded);
-    assert.equal(encoded, englishHtml.match(inlinePng)?.[1]);
-    const png = Buffer.from(encoded, 'base64');
+    const inlineSvg = /<svg xmlns=.*?<\/svg>/s;
+    const svg = chineseHtml.match(inlineSvg)?.[0];
+    assert.ok(svg);
+    assert.equal(svg, englishHtml.match(inlineSvg)?.[0]);
+    const png = Buffer.from(
+      await (await app.get(`${path}/qr.png?revision=0`, chinese)).arrayBuffer()
+    );
     const { data, width, height } = PNG.sync.read(png);
     const qr = jsQR(Uint8ClampedArray.from(data), width, height)?.data;
     assert.ok(qr);
+    assert.equal(svg, renderQrSvg(qr));
     assert.equal(paymentReferenceFromPayload(qr), payment.reference);
     assert.match(qr, /0211\+6591234567/);
     assert.match(qr, /540512\.50/);

@@ -9,4 +9,5 @@ export {
 export { bmpToPng } from './png.js';
 export { detectProxyType, generateRef, isValidUEN, normalizeMobile } from './proxy-validation.js';
 export { renderQrPng } from './qr-render.js';
+export { renderQrSvg } from './qr-svg.js';
 export { crc16 } from './tlv.js';

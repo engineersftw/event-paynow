@@ -41,6 +41,8 @@ In **Store settings**, **Deactivate shop** retires a shop: it leaves the header 
 
 To share the selected shop, open **Store settings**, choose **Create invite link** under **Invite a shopkeeper**, and send the link privately. The first recipient to sign in with Google and accept within 24 hours joins the shop. Members can see the shop's payments, change payment and shop settings, and invite others. The recipient can switch between this shop and their other shops from the header.
 
+The payment page for a pending PayNow sale draws its QR as an inline SVG (from `renderQrSvg`) with an accessible label, so the page needs no `data:` image policy and the QR stays sharp at every size and text size. `GET /payments/:reference/qr.png` still returns the PNG for members of the shop.
+
 **Store settings** has a **Tags** section for the shop's tags. It lists each tag with the number of sales using it. Any member of an active shop can add a tag ahead of time, rename one (every sale keeps the link and shows the new name; a name another tag already has is refused) or delete one (a confirmation page says how many sales lose the tag; the sales stay). An inactive shop shows its tags read-only. Tag names follow the checkout rules: trimmed, up to 40 characters, case-insensitive. No migration is needed.
 
 **Store settings** also lists the shop's shopkeepers with their Google name, email and join date (a shopkeeper who has not signed in since the profile fields were added shows as "Shopkeeper"). Any member can remove another member, and any member can leave. The last member cannot be removed and cannot leave. A removed member loses access at once; payments they recorded stay in the history.

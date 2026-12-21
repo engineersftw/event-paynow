@@ -1,7 +1,13 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import { bmpToPng, detectProxyType, parseAmount, renderQrPng } from '@event-paynow/paynow-qr';
+import {
+  bmpToPng,
+  detectProxyType,
+  parseAmount,
+  renderQrPng,
+  renderQrSvg,
+} from '@event-paynow/paynow-qr';
 import express, { type Request, type Response } from 'express';
 import { posIcon, posLogo, posPreview } from './brand';
 import { type CounterReply, counterViewHeader, counterViewVersion } from './counter-view';
@@ -55,7 +61,6 @@ const languageLifetime = 365 * 24 * 60 * 60 * 1000;
 const immutableAssetCache = 'public, max-age=31536000, immutable';
 const pagePolicy =
   "default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
-const counterPagePolicy = pagePolicy.replace("img-src 'self'", "img-src 'self' data:");
 const randomToken = () => randomBytes(32).toString('base64url');
 
 const hasCounterView = (response: Response) => response.locals.counterView === true;
@@ -75,7 +80,7 @@ function checkoutNonce(response: Response) {
   const nonce = randomToken();
   response.set(
     'Content-Security-Policy',
-    `${counterPagePolicy}; script-src 'nonce-${nonce}'; connect-src 'self'`
+    `${pagePolicy}; script-src 'nonce-${nonce}'; connect-src 'self'`
   );
   return nonce;
 }
@@ -159,12 +164,11 @@ async function sendPaymentPage(
     people?: Map<string, Person>;
   }
 ) {
-  let qrImage: string | undefined;
+  let qrSvg: string | undefined;
   const nonce = checkoutNonce(response);
   if (payment.payment_method === 'paynow' && payment.status === 'pending') {
     try {
-      const png = await paymentQrPng(payment.payload);
-      qrImage = `data:image/png;base64,${png.toString('base64')}`;
+      qrSvg = renderQrSvg(payment.payload);
     } catch {
       // Keep edit and void available if rendering the QR fails.
       console.error('POS QR rendering failed');
@@ -174,7 +178,7 @@ async function sendPaymentPage(
     response,
     paymentPage(requestLocale(response), payment, {
       ...options,
-      qrImage,
+      qrSvg,
       nonce,
       shop: requestShop(response),
       fragment: hasCounterView(response),

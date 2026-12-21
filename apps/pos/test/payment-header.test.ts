@@ -52,7 +52,7 @@ test.skipIf(!testDatabaseUrl)(
     const pending = await get(await app.sell());
     assert.match(await pending.text(), toggle);
     const policy = pending.headers.get('content-security-policy') ?? '';
-    assert.match(policy, /img-src 'self' data:/);
+    assert.match(policy, /img-src 'self';/);
     assert.match(policy, /script-src 'nonce-[^']+'/);
     assert.doesNotMatch(policy, /unsafe-inline|unsafe-eval/);
 

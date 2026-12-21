@@ -41,13 +41,11 @@ test.skipIf(!testDatabaseUrl)('shopkeeper completes a sale in a mobile browser',
     assert.equal(page.url(), url);
     assert.equal(await page.locator('html').getAttribute('lang'), 'zh-Hans-SG');
     const chineseQr = page.getByRole('img', { name: '使用银行应用扫描二维码，支付 SGD 12.50' });
-    await chineseQr.evaluate((element) => (element as HTMLImageElement).decode());
     assert.ok(await chineseQr.isVisible());
     const qrSource = await chineseQr.getAttribute('src');
     await page.locator('.language-menu summary').click();
     await page.getByRole('button', { name: 'English' }).click();
     const qr = page.getByRole('img', { name: /Scan with a banking app/ });
-    await qr.evaluate((element) => (element as HTMLImageElement).decode());
     assert.equal(page.url(), url);
     assert.equal(await page.locator('html').getAttribute('lang'), 'en-SG');
     assert.equal(await qr.getAttribute('src'), qrSource);
@@ -77,7 +75,6 @@ test.skipIf(!testDatabaseUrl)('shopkeeper completes a sale in a mobile browser',
     await page.getByRole('button', { name: 'Save details' }).click();
     await page.getByRole('heading', { name: 'SGD 18.00' }).waitFor();
     assert.equal(page.url(), editedUrl);
-    await qr.evaluate((element) => (element as HTMLImageElement).decode());
     await page.getByRole('link', { name: 'Back to checkout' }).click();
     await page.getByRole('link', { name: /SGD 18.00.*Weekend order.*Pending/ }).click();
     await page.getByRole('link', { name: 'Void payment' }).click();

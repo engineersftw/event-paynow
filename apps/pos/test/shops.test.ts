@@ -72,7 +72,7 @@ test.skipIf(!testDatabaseUrl)(
     assert.equal((await app.get(`${path}/qr.png`, fresh)).status, 404);
     const switchPage = await (await app.get(path, fresh)).text();
     assert.match(switchPage, /Switch shop/);
-    assert.doesNotMatch(switchPage, /North sale|data:image/);
+    assert.doesNotMatch(switchPage, /North sale|crispEdges/);
     assert.doesNotMatch(await (await app.get('/', fresh)).text(), /North sale/);
 
     const southSale = await app.post(
@@ -113,7 +113,7 @@ test.skipIf(!testDatabaseUrl)(
     );
     const detail = await (await app.get(path, fresh)).text();
     assert.match(detail, /North sale/);
-    assert.match(detail, /data:image\/png;base64/);
+    assert.match(detail, /<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" viewBox/);
     assert.equal(
       (await pool.query('SELECT count(*)::int AS count FROM payments')).rows[0].count,
       2

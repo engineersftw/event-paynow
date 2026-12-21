@@ -93,7 +93,8 @@ test.skipIf(!testDatabaseUrl)(
     const payment = await reply(await request('/payments/checkout', sale), 200);
     if (payment.kind !== 'view') throw new Error('Expected committed payment view');
     expect(payment.path).toMatch(/^\/payments\/[A-Z2-7]{10}$/);
-    expect(payment.html).toContain('data:image/png;base64,');
+    expect(payment.html).toContain('shape-rendering="crispEdges"');
+    expect(payment.html).not.toContain('data:image');
     expect(payment.html).toContain('Test recipient');
     expect(payment.html).not.toContain('<script');
     expect(await reply(await request('/payments/checkout', sale), 200)).toEqual(payment);
@@ -208,7 +209,7 @@ test.skipIf(!testDatabaseUrl)(
     } finally {
       allowSave.resolve();
     }
-    await page.locator('.payment-qr').evaluate((image: HTMLImageElement) => image.decode());
+    await page.locator('.payment-qr svg').waitFor();
     await expectSameHeader();
     expect(requests).toEqual(['POST /payments/checkout']);
     const path = new URL(page.url()).pathname;
@@ -421,7 +422,7 @@ test.skipIf(!testDatabaseUrl || process.env.POS_COUNTER_BENCHMARK !== '1')(
           const resultMs = Math.round(performance.now() - start);
           let qrReadyMs: number | null = null;
           if (kind === 'create') {
-            await page.locator('.payment-qr').evaluate((image: HTMLImageElement) => image.decode());
+            await page.locator('.payment-qr svg').waitFor();
             qrReadyMs = Math.round(performance.now() - start);
           }
           page.off('request', collect);

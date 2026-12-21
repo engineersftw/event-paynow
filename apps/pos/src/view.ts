@@ -778,7 +778,7 @@ export function paymentPage(
     error,
     editAmount,
     editDetails,
-    qrImage,
+    qrSvg,
     shop,
     people,
     nonce,
@@ -789,7 +789,7 @@ export function paymentPage(
     error?: string;
     editAmount?: string;
     editDetails?: PaymentDetailsDraft;
-    qrImage?: string | undefined;
+    qrSvg?: string | undefined;
     nonce?: string | undefined;
     fragment?: boolean;
   } = {}
@@ -833,7 +833,6 @@ ${tagPicker(copy, editDetails?.tags ?? payment.tags?.join('\n') ?? '', shop)}
 <button>${copy.saveDetails}</button>
 </form></details>`
       : '';
-  const qrSource = qrImage ?? `/payments/${payment.reference}/qr.png?revision=${payment.revision}`;
   const receivedOn =
     payment.payment_method === 'cash'
       ? copy.cashReceivedOn
@@ -850,7 +849,7 @@ ${payment.description ? `<p class="description">${escapeHtml(payment.description
 ${error ? `<p class="error" role="alert">${escapeHtml(error)}</p>` : ''}
 ${
   active
-    ? `<img class="payment-qr" src="${escapeHtml(qrSource)}" alt="${escapeHtml(copy.scanQr(amount))}">
+    ? `<div class="payment-qr" role="img" aria-label="${escapeHtml(copy.scanQr(amount))}">${qrSvg ?? ''}</div>
 ${payment.recipient_name ? `<p class="recipient">${escapeHtml(payment.recipient_name)}</p><p class="muted">${copy.checkRecipient}</p>` : ''}
 ${payment.original_amount_cents === null ? '' : `<p class="muted">${copy.replacementQr}</p>`}
 <p class="muted">${copy.checkBank}</p>
@@ -1039,7 +1038,7 @@ button:hover,.button:hover{background:#4d2068}
 .quiet-button:active,#open-sale-calculator:active,.calculator-keys button:active,.calculator-edits button:active,.calculator-actions button[data-cancel]:active{background:var(--accent);color:#fff}
 .amount-field:focus-within{outline:3px solid #9f6bbe;outline-offset:2px}
 .amount-field span{font-size:.9rem;font-weight:650;color:#645a70}.amount-field input:not([type=checkbox]){border:0;margin:0;outline:0;font-size:clamp(2rem,8vw,3.35rem);font-weight:625;letter-spacing:-.05em;padding:.45rem 0;min-width:0}
-.primary{width:100%}.payment{text-align:center}.payment-qr{display:block;margin:1rem auto;width:min(100%,304px);height:auto;padding:.55rem;border:1px solid var(--line);border-radius:1rem;background:white}
+.primary{width:100%}.payment{text-align:center}.payment-qr{display:block;margin:1rem auto;width:min(100%,304px);padding:.55rem;border:1px solid var(--line);border-radius:1rem;background:white}.payment-qr svg{display:block;width:100%;height:auto}
 .report-tag-filter{align-self:center}
 .report-tag-filter div{max-height:12rem;overflow:auto}.report-tag-filter label{display:flex;gap:.4rem;align-items:baseline;overflow-wrap:anywhere}
 .tag-picker{margin-block:.5rem;text-align:start}
