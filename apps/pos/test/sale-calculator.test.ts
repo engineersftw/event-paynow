@@ -367,3 +367,75 @@ test.skipIf(!testDatabaseUrl)('the calculator Cancel button is light gray', asyn
   });
   await page.mouse.up();
 });
+
+test.skipIf(!testDatabaseUrl)(
+  'calculator messages appear inside the display without moving the frame',
+  async (t) => {
+    const { app, openCheckout } = await setup(t);
+    for (const [width, text, locale] of [
+      [390, 'standard', 'en-SG'],
+      [320, 'larger', 'en-SG'],
+      [320, 'larger', 'zh-Hans-SG'],
+    ] as const) {
+      const label = `${width}px ${text} ${locale}`;
+      const page = await openCheckout({ viewport: { width, height: 800 }, hasTouch: true });
+      await page.context().addCookies([
+        { name: 'pos_text_size', value: text, url: app.origin },
+        { name: 'pos_locale', value: locale, url: app.origin },
+      ]);
+      await page.reload();
+      await page.locator('#open-sale-calculator').tap();
+      const dialog = page.locator('#sale-calculator');
+      const display = page.locator('.calculator-display');
+      const status = page.locator('[data-status]');
+      const total = page.locator('[data-preview]');
+      const key = (name: string) => page.locator(`.calculator-keys button[data-key="${name}"]`);
+      const box = async (locator: ReturnType<Page['locator']>) => (await locator.boundingBox())!;
+      const frame = async () => {
+        const [d, s] = await Promise.all([box(dialog), box(display)]);
+        return [d.x, d.y, d.width, d.height, s.height].map(Math.round);
+      };
+      const resting = await frame();
+
+      // Nothing is reserved between the display and the keys.
+      if (width === 390) {
+        const gap = (await box(key('7'))).y - (await box(display)).y - (await box(display)).height;
+        expect(gap, `${label} gap`).toBeLessThanOrEqual(16);
+      }
+
+      const messages: Array<[string[], string]> = [
+        [['6', '/', '0'], 'divide'],
+        [['5', '-', '8', '='], 'range'],
+      ];
+      for (const [keys, kind] of messages) {
+        await page.locator('[data-key="clear"]').tap();
+        for (const k of keys) await key(k).tap();
+        const text = (await status.textContent()) ?? '';
+        expect(text, `${label} ${kind}`).not.toBe('');
+        // The message is inside the display, fully visible, and announced as a status.
+        const [d, m] = await Promise.all([box(display), box(status)]);
+        expect(m.y, label).toBeGreaterThanOrEqual(d.y);
+        expect(m.y + m.height, label).toBeLessThanOrEqual(d.y + d.height + 0.5);
+        expect(await status.evaluate((el) => el.scrollHeight <= el.clientHeight + 1)).toBe(true);
+        expect(await page.getByRole('status').filter({ hasText: text.trim() }).count()).toBe(1);
+        expect(await total.evaluate((el) => getComputedStyle(el).visibility), label).toBe('hidden');
+        expect(await frame(), `${label} ${kind} frame`).toEqual(resting);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+          width
+        );
+      }
+
+      // Backspace and Clear bring the total back without moving anything.
+      await page.locator('[data-key="backspace"]').tap();
+      await page.locator('[data-key="clear"]').tap();
+      expect(await status.textContent()).toBe('');
+      expect(await total.evaluate((el) => getComputedStyle(el).visibility)).toBe('visible');
+      expect(await frame()).toEqual(resting);
+      await key('7').tap();
+      await key('+').tap();
+      await key('3').tap();
+      expect(await total.textContent()).toBe('SGD 10.00');
+      expect(await frame()).toEqual(resting);
+    }
+  }
+);
