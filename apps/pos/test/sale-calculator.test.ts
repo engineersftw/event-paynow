@@ -129,6 +129,7 @@ test.skipIf(!testDatabaseUrl)(
       expect(page.url()).toBe(`${app.origin}/`);
       expect((await pool.query('SELECT reference FROM payments')).rowCount).toBe(index);
       await page.getByRole('button', { name: sale.action }).click();
+      await page.waitForURL(/\/payments\/[A-Z2-7]{10}$/);
       const path = new URL(page.url()).pathname;
       expect(path).toMatch(/^\/payments\/[A-Z2-7]{10}$/);
       const saved = await pool.query(

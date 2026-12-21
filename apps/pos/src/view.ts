@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto';
 import { formatCents, MAX_CENTS } from '@event-paynow/paynow-qr';
 import { posIcon, posLogo, posPreview } from './brand';
+import { initializeCounterNavigation } from './counter-navigation';
+import { type CounterReply, counterViewHeader, counterViewVersion } from './counter-view';
 import { type Locale, languageNames, languageShort, messages } from './locale';
 import {
   type ReportQuery,
@@ -37,12 +39,6 @@ const profileIcon =
 const calculatorIcon =
   '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M8 7h8M8 12h1m6 0h1m-8 5h1m6 0h1"/></svg>';
 
-const checkoutCalculatorScript = `
-document.addEventListener('DOMContentLoaded', () => {
-  (${initializeSaleCalculator.toString()})(${createSaleCalculator.toString()}, ${MAX_CENTS});
-});
-`;
-
 const checkoutHeaderScript = `
 (() => {
   const header = document.getElementById('checkout-header');
@@ -64,6 +60,16 @@ const checkoutHeaderScript = `
   });
 })();
 `;
+
+// Serving the nonce-authorized client as a versioned asset keeps it out of each view response.
+export const counterScript = `${checkoutHeaderScript}
+(() => {
+  const mountCalculator = () => (${initializeSaleCalculator.toString()})(${createSaleCalculator.toString()}, ${MAX_CENTS});
+  mountCalculator();
+  (${initializeCounterNavigation.toString()})(mountCalculator, ${JSON.stringify(counterViewHeader)}, ${JSON.stringify(counterViewVersion)});
+})();
+`;
+export const counterScriptPath = `/counter.${createHash('sha256').update(counterScript).digest('hex').slice(0, 16)}.js`;
 
 const escapeHtml = (value: string) =>
   value.replace(/[&<>"']/g, (character) => entities[character]!);
@@ -111,8 +117,7 @@ export function page(
   signedIn = false,
   returnTo = '/',
   shop?: Shop,
-  checkoutNonce?: string,
-  withCalculator = true
+  checkoutNonce?: string
 ) {
   const copy = messages[locale];
   const title = `${typeof heading === 'string' ? heading : heading.text} · PayNow POS`;
@@ -173,7 +178,16 @@ ${
 <form class="language-switch" method="post" action="/language" aria-label="${copy.language}">
 <input type="hidden" name="returnTo" value="${escapeHtml(returnTo)}">${languageButtons}
 </form></details>${signedIn ? `<a href="/profile" class="profile-link" aria-label="${copy.profile}"${returnTo === '/profile' ? ' aria-current="page"' : ''}>${profileIcon}</a>` : ''}</div></div>
-${checkoutNonce ? `</details><script nonce="${escapeHtml(checkoutNonce)}">${checkoutHeaderScript}${withCalculator ? checkoutCalculatorScript : ''}</script>` : ''}</header><main${checkoutNonce ? ' class="checkout-main"' : ''}>${content}</main></body></html>`;
+${checkoutNonce ? '</details>' : ''}</header>${
+    checkoutNonce
+      ? `<main class="checkout-main">
+<div id="counter-status" hidden data-loading="${escapeHtml(copy.counterLoading)}" data-saving="${escapeHtml(copy.counterSaving)}" data-uncertain="${escapeHtml(copy.counterUncertain)}" data-receipt-uncertain="${escapeHtml(copy.updateUnconfirmed)}" data-checkout="${escapeHtml(copy.returnToCheckout)}" data-reopen="${escapeHtml(copy.reopenPayment)}">
+<p role="status"></p><button type="button" hidden>${copy.counterRetry}</button><a href="/" hidden></a>
+</div>
+<div id="counter-content" data-scope="${escapeHtml(counterScope(locale, shop))}">${content}</div></main>
+<script defer nonce="${escapeHtml(checkoutNonce)}" src="${counterScriptPath}"></script>`
+      : `<main>${content}</main>`
+  }</body></html>`;
 }
 
 export function profilePage(locale: Locale, shop?: Shop) {
@@ -480,6 +494,39 @@ ${keys.map(([key, symbol, name]) => `<button type="button" data-key="${key}" ari
 </dialog>`;
 }
 
+function counterScope(locale: Locale, shop?: Shop) {
+  return JSON.stringify([
+    locale,
+    currentViewContext().textSize,
+    shop?.id,
+    shop?.display_name,
+    shop?.is_active,
+    stylesheetPath,
+    counterScriptPath,
+  ]);
+}
+
+function counterView(
+  locale: Locale,
+  heading: string,
+  html: string,
+  path: string,
+  shop: Shop | undefined,
+  nonce: string | undefined,
+  fragment: boolean
+): string | CounterReply {
+  if (fragment) {
+    return {
+      kind: 'view',
+      path,
+      title: `${heading} · PayNow POS`,
+      html,
+      scope: counterScope(locale, shop),
+    };
+  }
+  return page(locale, heading, html, true, path, shop, nonce);
+}
+
 export function checkoutPage(
   locale: Locale,
   store: Store,
@@ -492,16 +539,18 @@ export function checkoutPage(
     error,
     paymentMethod = 'paynow',
     shop,
+    fragment = false,
   }: {
     shop?: Shop | undefined;
     amount?: string;
     description?: string;
     error?: string;
     paymentMethod?: PaymentMethod;
+    fragment?: boolean;
   } = {}
 ) {
   const copy = messages[locale];
-  return page(
+  return counterView(
     locale,
     copy.checkout,
     `<div class="workspace"><section class="card checkout">
@@ -533,10 +582,10 @@ ${shopField(shop)}
 </fieldset>
 </form>${saleCalculatorDialog(copy)}</section>${payments ? recentPayments(locale, payments) : ''}</div>`
 }`,
-    true,
     '/',
     shop,
-    nonce
+    nonce,
+    fragment
   );
 }
 
@@ -641,6 +690,7 @@ export function paymentPage(
     shop,
     people,
     nonce,
+    fragment = false,
   }: {
     shop?: Shop | undefined;
     people?: Map<string, Person> | undefined;
@@ -648,6 +698,7 @@ export function paymentPage(
     editAmount?: string;
     qrImage?: string | undefined;
     nonce?: string | undefined;
+    fragment?: boolean;
   } = {}
 ) {
   const copy = messages[locale];
@@ -677,7 +728,7 @@ export function paymentPage(
       : shop
         ? copy.memberReceivedOn
         : copy.receivedOn;
-  return page(
+  return counterView(
     locale,
     copy.payment,
     `<section class="card payment">
@@ -711,11 +762,10 @@ ${
 }`
 }
 </section>`,
-    true,
     `/payments/${payment.reference}`,
     shop,
     nonce,
-    false
+    fragment
   );
 }
 
@@ -768,6 +818,9 @@ html[data-text=large]{font-size:125%}html[data-text=larger]{font-size:150%}
 .icon{flex:none;width:1.1em;height:1.1em}
 main{max-width:72rem;margin:auto;padding:clamp(1rem,5vw,3rem)}
 .checkout-main{padding-block-start:1rem}
+#counter-status{position:fixed;z-index:2;inset-inline:1rem;inset-block-end:1rem;width:fit-content;max-width:calc(100% - 2rem);margin-inline:auto;padding:.6rem .9rem;background:#fff;color:#20172b;border:1px solid var(--line);border-radius:.7rem;box-shadow:0 2px 10px #20172b26}
+#counter-status p{margin:0}#counter-status :is(a,button):not([hidden]){margin:.4rem .5rem 0 0}
+#counter-status button[hidden]{display:none}
 .checkout-header{position:relative;max-width:72rem;margin:auto}
 header:has(>.checkout-header:not([open])){background:transparent;border-bottom:0}
 .checkout-header:not([open]) .checkout-header-toggle{

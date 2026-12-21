@@ -293,21 +293,23 @@ test.skipIf(!testDatabaseUrl)(
       await page.reload();
       expect(await isOpen()).toBe(false);
 
+      const beforeInvalid = await page
+        .locator('script')
+        .evaluate((script: HTMLScriptElement) => script.nonce);
       const invalid = page.waitForResponse((response) => response.status() === 422);
       await page.locator('#amount').fill('bad');
       await page.getByRole('button', { name: 'Generate PayNow QR' }).click();
-      const validation = await invalid;
-      const errorNonce = validation
-        .headers()
-        ['content-security-policy']?.match(/script-src 'nonce-([^']+)'/)?.[1];
-      expect(errorNonce).toBeTruthy();
-      expect(errorNonce).not.toBe(nonce);
+      expect((await invalid).headers()['x-pos-counter-view']).toBe('1');
+      await page.locator('.checkout .error').waitFor();
+      expect(
+        await page.locator('script').evaluate((script: HTMLScriptElement) => script.nonce)
+      ).toBe(beforeInvalid);
       expect(await isOpen()).toBe(false);
       for (const method of ['PayNow', 'Cash']) {
         await page.locator('#amount').fill('5.00');
         if (method === 'Cash') await page.locator('label[for=method-cash]').click();
         await page.locator('.checkout button.primary').click();
-        expect(new URL(page.url()).pathname).toMatch(/^\/payments\/[A-Z2-7]{10}$/);
+        await page.waitForURL(/\/payments\/[A-Z2-7]{10}$/);
         // The payment page shares the header and its stored choice.
         expect(await disclosure.count()).toBe(1);
         expect(await isOpen()).toBe(false);
@@ -315,6 +317,7 @@ test.skipIf(!testDatabaseUrl)(
           await page.getByRole('button', { name: 'Mark as received' }).click();
         }
         await page.getByRole('link', { name: 'New sale', exact: true }).click();
+        await page.locator('.checkout-form').waitFor();
         expect(await isOpen()).toBe(false);
       }
 

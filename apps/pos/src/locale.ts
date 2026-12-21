@@ -142,6 +142,11 @@ const english = {
   invalidStore:
     'Enter a store name and a valid PayNow UEN or mobile number, then confirm its registration.',
   checkout: 'Checkout',
+  counterLoading: 'Loading…',
+  counterSaving: 'Saving…',
+  counterUncertain:
+    'The POS could not confirm this update. Check the payment or retry the same sale.',
+  counterRetry: 'Retry this sale',
   hideHeader: 'Hide header',
   showHeader: 'Show header',
   newSale: 'New sale',
@@ -334,6 +339,10 @@ export const messages: Record<Locale, typeof english> = {
     invalidStore:
       '请输入店铺名称和有效的 PayNow 企业注册编号（UEN）或手机号码，再确认它已注册 PayNow。',
     checkout: '收银',
+    counterLoading: '正在加载…',
+    counterSaving: '正在保存…',
+    counterUncertain: '无法确认本次更新。请查看交易，或重试同一笔交易。',
+    counterRetry: '重试此交易',
     hideHeader: '隐藏页眉',
     showHeader: '显示页眉',
     newSale: '新建交易',
