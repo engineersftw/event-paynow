@@ -766,12 +766,19 @@ export function paymentPage(
 <p class="reference">${copy.reference} <strong>${reference}</strong></p>
 ${tagBadges(payment.tags)}</div>`;
   const revision = `<input type="hidden" name="revision" value="${payment.revision}">${shopField(shop)}`;
-  const detailsEditor =
+  // One form edits the amount (pending PayNow only), the description and the tags.
+  const editor =
     !frozen && payment.status !== 'voided'
-      ? `<details class="payment-edit"${editDetails ? ' open' : ''}>
+      ? `<details class="payment-edit"${editDetails || editAmount !== undefined ? ' open' : ''}>
 <summary>${copy.editDetails}</summary>
 <form method="post" action="/payments/${reference}/details">${revision}
-<label for="edit-description">${copy.description}</label>
+${
+  active
+    ? `<label for="edit-amount">${copy.newAmount}</label>
+<input id="edit-amount" name="amount" inputmode="decimal" maxlength="12" required value="${escapeHtml(editAmount ?? amount)}">
+`
+    : ''
+}<label for="edit-description">${copy.description}</label>
 <input id="edit-description" name="description" value="${escapeHtml(editDetails?.description ?? payment.description ?? '')}">
 ${tagPicker(copy, editDetails?.tags ?? payment.tags?.join('\n') ?? '', shop)}
 <button>${copy.saveDetails}</button>
@@ -801,23 +808,17 @@ ${payment.original_amount_cents === null ? '' : `<p class="muted">${copy.replace
 <form method="post" action="/payments/${reference}/receive">${revision}<button class="primary">${copy.markReceived}</button></form>
 ${details}
 ${actors ? `<dl class="actors">${actors}</dl>` : ''}
-<details class="payment-edit"${editAmount !== undefined ? ' open' : ''}>
-<summary>${copy.editAmount}</summary>
-<form method="post" action="/payments/${reference}/amount">${revision}
-<label for="edit-amount">${copy.newAmount}</label>
-<input id="edit-amount" name="amount" inputmode="decimal" maxlength="12" required value="${escapeHtml(editAmount ?? amount)}">
-<button>${copy.saveAmount}</button></form></details>
+${editor}
 <div class="payment-links"><a href="/">${copy.backToCheckout}</a><a href="/payments/${reference}/void">${copy.voidPayment}</a></div>`
     : `${details}
 ${actors ? `<dl class="actors">${actors}</dl>` : ''}
 ${
   payment.status === 'pending'
-    ? `<p class="muted" role="status">${copy.inactiveNotice}</p><a class="button primary" href="/">${copy.backToCheckout}</a>`
+    ? `<p class="muted" role="status">${copy.inactiveNotice}</p>${editor}<a class="button primary" href="/">${copy.backToCheckout}</a>`
     : `<p class="muted">${escapeHtml(payment.status === 'voided' ? copy.voidedOn(timestamp[locale].format(payment.voided_at!)) : receivedOn(timestamp[locale].format(payment.received_at!)))}</p>
-<a class="button primary" href="/">${copy.newSale}</a>`
+${editor}<a class="button primary" href="/">${copy.newSale}</a>`
 }`
 }
-${detailsEditor}
 </section>`,
     `/payments/${payment.reference}`,
     shop,
