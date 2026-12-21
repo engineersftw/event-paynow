@@ -4,6 +4,7 @@ import { pipeline } from 'node:stream/promises';
 import { bmpToPng, detectProxyType, parseAmount, renderQrPng } from '@event-paynow/paynow-qr';
 import express, { type Request, type Response } from 'express';
 import { posIcon, posLogo, posPreview } from './brand';
+import { type CounterReply, counterViewHeader, counterViewVersion } from './counter-view';
 import type { IdentityProvider } from './identity';
 import { isLocale, type Locale, localeFromPreference, messages } from './locale';
 import { parseReportQuery, reportPath } from './report';
@@ -13,6 +14,8 @@ import type { PaymentMethod } from './schema';
 import { isTextSize, textSizeFromPreference } from './text-size';
 import {
   checkoutPage,
+  counterScript,
+  counterScriptPath,
   inviteLandingPage,
   invitePage,
   landingPage,
@@ -44,12 +47,28 @@ const languageLifetime = 365 * 24 * 60 * 60 * 1000;
 const immutableAssetCache = 'public, max-age=31536000, immutable';
 const pagePolicy =
   "default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
-const paymentImagePolicy = pagePolicy.replace("img-src 'self'", "img-src 'self' data:");
+const counterPagePolicy = pagePolicy.replace("img-src 'self'", "img-src 'self' data:");
 const randomToken = () => randomBytes(32).toString('base64url');
+
+const hasCounterView = (response: Response) => response.locals.counterView === true;
+
+function sendCounterReply(response: Response, reply: string | CounterReply) {
+  if (typeof reply === 'string') return response.send(reply);
+  return response.set(counterViewHeader, counterViewVersion).json(reply);
+}
+
+function counterRedirect(response: Response, path: string) {
+  return hasCounterView(response)
+    ? sendCounterReply(response, { kind: 'navigate', path })
+    : response.redirect(303, path);
+}
 
 function checkoutNonce(response: Response) {
   const nonce = randomToken();
-  response.set('Content-Security-Policy', `${pagePolicy}; script-src 'nonce-${nonce}'`);
+  response.set(
+    'Content-Security-Policy',
+    `${counterPagePolicy}; script-src 'nonce-${nonce}'; connect-src 'self'`
+  );
   return nonce;
 }
 
@@ -99,6 +118,9 @@ function requestLocale(response: Response): Locale {
 function requestError(response: Response, status: number, message: string, reopenReport = false) {
   const locale = requestLocale(response);
   const copy = messages[locale];
+  if (hasCounterView(response)) {
+    return sendCounterReply(response.status(status), { kind: 'blocked', message });
+  }
   return response
     .status(status)
     .send(
@@ -123,26 +145,24 @@ async function sendPaymentPage(
   options?: { error?: string; editAmount?: string; people?: Map<string, Person> }
 ) {
   let qrImage: string | undefined;
-  // The nonce lets only the short header-toggle script run on this page.
-  const nonce = randomToken();
-  const policy = (images: string) => `${images}; script-src 'nonce-${nonce}'`;
-  response.set('Content-Security-Policy', policy(pagePolicy));
+  const nonce = checkoutNonce(response);
   if (payment.payment_method === 'paynow' && payment.status === 'pending') {
     try {
       const png = await paymentQrPng(payment.payload);
       qrImage = `data:image/png;base64,${png.toString('base64')}`;
-      response.set('Content-Security-Policy', policy(paymentImagePolicy));
     } catch {
       // Keep edit and void available if rendering the QR fails.
       console.error('POS QR rendering failed');
     }
   }
-  return response.send(
+  return sendCounterReply(
+    response,
     paymentPage(requestLocale(response), payment, {
       ...options,
       qrImage,
       nonce,
       shop: requestShop(response),
+      fragment: hasCounterView(response),
     })
   );
 }
@@ -164,6 +184,15 @@ export function createApp(
 
   app.disable('x-powered-by');
   app.use((request, response, next) => {
+    const counterRead =
+      request.method === 'GET' && /^(?:\/|\/payments\/[A-Z2-7]{10})$/.test(request.path);
+    const counterWrite =
+      request.method === 'POST' &&
+      /^\/payments\/(?:checkout|[A-Z2-7]{10}\/receive)$/.test(request.path);
+    if (counterRead || counterWrite) {
+      response.vary(counterViewHeader);
+      response.locals.counterView = request.get(counterViewHeader) === counterViewVersion;
+    }
     response.locals.locale = localeFromPreference(cookieValue(request, languageCookie));
     const textSize = textSizeFromPreference(cookieValue(request, textSizeCookie));
     response.set({
@@ -190,6 +219,9 @@ export function createApp(
   });
   app.get(stylesheetPath, (_request, response) => {
     response.set('Cache-Control', immutableAssetCache).type('css').send(stylesheet);
+  });
+  app.get(counterScriptPath, (_request, response) => {
+    response.set('Cache-Control', immutableAssetCache).type('js').send(counterScript);
   });
   for (const asset of [posLogo, posIcon, posPreview]) {
     app.get(asset.path, (_request, response) => {
@@ -324,6 +356,7 @@ export function createApp(
       return;
     }
     const locale = requestLocale(response);
+    if (hasCounterView(response)) return counterRedirect(response, '/');
     if ((request.method === 'GET' || request.method === 'HEAD') && request.path === '/') {
       return response.send(landingPage(locale, origin, sharedShops));
     }
@@ -589,8 +622,12 @@ export function createApp(
     let shop = requestShop(response);
     if (sharedShops && !shop) {
       const shops = currentViewContext().shops ?? [];
-      if (shops.length === 0) return response.redirect(303, '/shops/new');
-      if (shops.length > 1) return response.send(shopsPage(requestLocale(response), shops));
+      if (shops.length === 0) return counterRedirect(response, '/shops/new');
+      if (shops.length > 1) {
+        return hasCounterView(response)
+          ? counterRedirect(response, '/')
+          : response.send(shopsPage(requestLocale(response), shops));
+      }
       const token: string = response.locals.sessionToken;
       if (await repository.selectShop(token, shops[0]!.id, true)) {
         shop = shops[0];
@@ -601,18 +638,19 @@ export function createApp(
           : undefined;
       }
       response.locals.shop = shop;
-      if (!shop) return response.redirect(303, '/shops');
+      if (!shop) return counterRedirect(response, '/shops');
     }
     const store = sharedShops ? shop : await repository.store(account);
-    if (!store) return response.redirect(303, '/store');
-    return response.send(
+    if (!store) return counterRedirect(response, '/store');
+    return sendCounterReply(
+      response,
       checkoutPage(
         requestLocale(response),
         store,
         randomUUID(),
         await repository.recent(paymentScope(response)),
         checkoutNonce(response),
-        { shop }
+        { shop, fragment: hasCounterView(response) }
       )
     );
   });
@@ -708,12 +746,12 @@ export function createApp(
       const copy = messages[locale];
       const shop = requestShop(response);
       if (paymentMethod === 'cash' && sharedShops && !shop && !formValue(request, 'shop')) {
-        return response.redirect(303, '/');
+        return counterRedirect(response, '/');
       }
       if (!matchesShop(request, response)) return shopError(response);
       if (inactive(response)) return shopError(response, new ShopInactive());
       const store = shop ?? (await repository.store(response.locals.owner));
-      if (!store) return response.redirect(303, '/store');
+      if (!store) return counterRedirect(response, '/store');
       const input = formValue(request, 'amount');
       const amount = parseAmount(input);
       const descriptionInput = formValue(request, 'description');
@@ -732,9 +770,10 @@ export function createApp(
             error,
             paymentMethod,
             shop,
+            fragment: hasCounterView(response),
           }
         );
-        return response.status(status).send(html);
+        return sendCounterReply(response.status(status), html);
       };
       if (!amount || !uuidPattern.test(submission)) {
         return redisplay(
@@ -755,7 +794,7 @@ export function createApp(
         if (error instanceof ShopChanged) return shopError(response, error);
         return redisplay(503, copy.saleSaveFailed);
       }
-      if (!payment) return response.redirect(303, '/store');
+      if (!payment) return counterRedirect(response, '/store');
       if (
         payment.payment_method !== paymentMethod ||
         (payment.original_amount_cents ?? payment.amount_cents) !== amount ||
@@ -763,7 +802,9 @@ export function createApp(
       ) {
         return redisplay(409, copy.saleConflict);
       }
-      return response.redirect(303, `/payments/${payment.reference}`);
+      return hasCounterView(response)
+        ? showPayment(response, payment)
+        : counterRedirect(response, `/payments/${payment.reference}`);
     };
 
   const issuePayNow = issuePayment('paynow');
@@ -787,6 +828,12 @@ export function createApp(
   const notFound = (response: Response) => {
     const locale = requestLocale(response);
     const copy = messages[locale];
+    if (hasCounterView(response)) {
+      return sendCounterReply(response.status(404), {
+        kind: 'blocked',
+        message: copy.paymentUnavailable,
+      });
+    }
     return response
       .status(404)
       .send(
@@ -810,6 +857,12 @@ export function createApp(
     const locale = requestLocale(response);
     const copy = messages[locale];
     const path = `/payments/${reference}`;
+    if (hasCounterView(response)) {
+      return sendCounterReply(response.status(503), {
+        kind: 'blocked',
+        message: copy.updateUnconfirmed,
+      });
+    }
     return response.status(503).send(
       page(
         locale,
@@ -830,6 +883,7 @@ export function createApp(
       if (sharedShops && typeof reference === 'string' && referencePattern.test(reference)) {
         const shop = await repository.paymentShop(response.locals.owner, reference);
         if (shop) {
+          if (hasCounterView(response)) return counterRedirect(response, `/payments/${reference}`);
           return response.send(
             shopsPage(
               requestLocale(response),
@@ -903,7 +957,9 @@ export function createApp(
       if (!payment) return notFound(response);
       if (payment.payment_method === 'cash') return conflict(response, payment);
       const path = `/payments/${payment.reference}`;
-      if (payment.status === status) return response.redirect(303, path);
+      const finalized = (stored: Payment) =>
+        hasCounterView(response) ? showPayment(response, stored) : response.redirect(303, path);
+      if (payment.status === status) return finalized(payment);
       if (
         payment.status !== 'pending' ||
         formValue(request, 'revision') !== String(payment.revision)
@@ -914,9 +970,9 @@ export function createApp(
         const updated = await writeInShop(response, (repo) =>
           repo[method](paymentScope(response), payment.reference, payment.revision)
         );
-        if (updated) return response.redirect(303, path);
+        if (updated) return finalized(updated);
         const current = await paymentFor(request, response);
-        if (current?.status === status) return response.redirect(303, path);
+        if (current?.status === status) return finalized(current);
         return conflict(response, current);
       } catch (error) {
         if (error instanceof ShopChanged) return shopError(response, error);
