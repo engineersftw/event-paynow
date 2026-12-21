@@ -41,6 +41,8 @@ In **Store settings**, **Deactivate shop** retires a shop: it leaves the header 
 
 To share the selected shop, open **Store settings**, choose **Create invite link** under **Invite a shopkeeper**, and send the link privately. The first recipient to sign in with Google and accept within 24 hours joins the shop. Members can see the shop's payments, change payment and shop settings, and invite others. The recipient can switch between this shop and their other shops from the header.
 
+**Store settings** has a **Tags** section for the shop's tags. It lists each tag with the number of sales using it. Any member of an active shop can add a tag ahead of time, rename one (every sale keeps the link and shows the new name; a name another tag already has is refused) or delete one (a confirmation page says how many sales lose the tag; the sales stay). An inactive shop shows its tags read-only. Tag names follow the checkout rules: trimmed, up to 40 characters, case-insensitive. No migration is needed.
+
 **Store settings** also lists the shop's shopkeepers with their Google name, email and join date (a shopkeeper who has not signed in since the profile fields were added shows as "Shopkeeper"). Any member can remove another member, and any member can leave. The last member cannot be removed and cannot leave. A removed member loses access at once; payments they recorded stay in the history.
 
 ## Who created, confirmed and voided a sale
@@ -204,7 +206,7 @@ The workflow adds `sslmode=verify-full` to both URLs. The runner uses the checke
    postgresql://pos_app.douhhywpordxaocdqvnz:<ENCODED_PASSWORD>@<POOLER_HOST>:5432/postgres
    ```
 
-3. **Use the same schema for both database logins.** The migration login needs permission to grant access to the POS tables it manages. After applying migrations, **Deploy POS** grants the table and column privileges used by Express, then connects as the runtime login to verify them. For shared shops this includes reading and inserting memberships and invitations, deleting memberships (removing or leaving a shop), deleting a shop's payments (Reset sales), updating invitation redemption, locking membership rows, and updating the session's active shop. The rollout tests (`test/rollout.test.ts`) run the app as a restricted login with these exact grants, so a route that needs a privilege missing from `src/runtime-access.ts` fails the build instead of failing in production. When you add a write route or table, add it to those tests. The release stops before publishing if verification fails.
+3. **Use the same schema for both database logins.** The migration login needs permission to grant access to the POS tables it manages. After applying migrations, **Deploy POS** grants the table and column privileges used by Express, then connects as the runtime login to verify them. For shared shops this includes reading and inserting memberships and invitations, deleting memberships (removing or leaving a shop), deleting a shop's payments (Reset sales), renaming and deleting a shop's tags (Store settings), updating invitation redemption, locking membership rows, and updating the session's active shop. The rollout tests (`test/rollout.test.ts`) run the app as a restricted login with these exact grants, so a route that needs a privilege missing from `src/runtime-access.ts` fails the build instead of failing in production. When you add a write route or table, add it to those tests. The release stops before publishing if verification fails.
 
 ### Roll out shared shops
 
