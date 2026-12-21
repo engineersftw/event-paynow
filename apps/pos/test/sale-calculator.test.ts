@@ -278,3 +278,65 @@ test.skipIf(!testDatabaseUrl)(
     expect(await amount.inputValue()).toBe('26.00');
   }
 );
+
+test.skipIf(!testDatabaseUrl)(
+  'the calculator button matches the amount field height at every size',
+  async (t) => {
+    const { app, openCheckout } = await setup(t);
+    const sizes = [
+      { width: 1340, height: 700, text: 'standard' },
+      { width: 1024, height: 600, text: 'larger' },
+      { width: 390, height: 700, text: 'standard' },
+      { width: 320, height: 650, text: 'larger' },
+    ] as const;
+    for (const { width, height, text } of sizes) {
+      const page = await openCheckout({ viewport: { width, height }, hasTouch: true });
+      await page.context().addCookies([{ name: 'pos_text_size', value: text, url: app.origin }]);
+      await page.reload();
+      const label = `${width}px ${text}`;
+      const field = page.locator('.checkout-amount .amount-field');
+      const button = page.locator('#open-sale-calculator');
+      await page.getByLabel('Amount', { exact: true }).fill('99999.99');
+      const [f, b] = await Promise.all([field.boundingBox(), button.boundingBox()]);
+      expect(Math.abs(f!.height - b!.height), `${label} height`).toBeLessThanOrEqual(1);
+      expect(Math.abs(f!.y - b!.y), `${label} top`).toBeLessThanOrEqual(1);
+      expect(b!.width, label).toBeGreaterThanOrEqual(44);
+      expect(b!.width, label).toBeLessThan(b!.height);
+      // The button follows the field's height; it must not make the field taller.
+      const withButton = f!.height;
+      await button.evaluate((element) => {
+        (element as HTMLElement).hidden = true;
+      });
+      expect(Math.abs((await field.boundingBox())!.height - withButton), label).toBeLessThanOrEqual(
+        1
+      );
+      await button.evaluate((element) => {
+        (element as HTMLElement).hidden = false;
+      });
+      // On wide screens the width follows the text size (3.5 rem); on phones it is a 44 px column.
+      const rem = await page.evaluate(() =>
+        Number.parseFloat(getComputedStyle(document.documentElement).fontSize)
+      );
+      if (width > 440) expect(Math.abs(b!.width - 3.5 * rem), label).toBeLessThanOrEqual(1);
+      else expect(Math.round(b!.width), label).toBe(44);
+      // The icon scales with the button and stays inside it.
+      const icon = (await page.locator('#open-sale-calculator .icon').boundingBox())!;
+      expect(icon.width, label).toBeGreaterThanOrEqual(22);
+      expect(icon.width, label).toBeLessThanOrEqual(b!.width);
+      // Nothing scrolls sideways and the amount stays readable beside the button.
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        width
+      );
+      // (At 320 px with Extra large text the amount is already tight without the button.)
+      if (width >= 390) {
+        await page.getByLabel('Amount', { exact: true }).fill('12.50');
+        expect(
+          await page.locator('#amount').evaluate((input) => input.scrollWidth <= input.clientWidth),
+          `${label} amount clipped`
+        ).toBe(true);
+      }
+      await button.tap();
+      expect(await page.getByRole('dialog', { name: 'Calculator' }).isVisible()).toBe(true);
+    }
+  }
+);
