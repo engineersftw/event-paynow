@@ -867,11 +867,13 @@ html,.sale-calculator,.sale-calculator button{touch-action:manipulation}
 .calculator-keys{grid-template-columns:repeat(4,minmax(0,1fr))}
 .calculator-edits,.calculator-actions{grid-template-columns:repeat(2,minmax(0,1fr))}
 .sale-calculator button{min-width:0;min-height:44px;padding:.35rem;overflow-wrap:anywhere}
-.calculator-keys button,.calculator-edits button,.calculator-actions button[data-cancel]{background:#f3edf7;color:var(--accent)}
+.calculator-keys button,.calculator-edits button{background:#f3edf7;color:var(--accent)}
+.calculator-actions button[data-cancel]{background:#e7e5ea;color:var(--accent)}
 .calculator-actions button:disabled{opacity:.55;cursor:default}
 @media(hover:hover){
 button:hover,.button:hover{background:#4d2068}
-.quiet-button:hover,#open-sale-calculator:hover,.calculator-keys button:hover,.calculator-edits button:hover,.calculator-actions button[data-cancel]:hover{background:#e9dff1}
+.quiet-button:hover,#open-sale-calculator:hover,.calculator-keys button:hover,.calculator-edits button:hover{background:#e9dff1}
+.calculator-actions button[data-cancel]:hover{background:#dbd8e0}
 }
 .quiet-button:active,#open-sale-calculator:active,.calculator-keys button:active,.calculator-edits button:active,.calculator-actions button[data-cancel]:active{background:var(--accent);color:#fff}
 .amount-field:focus-within{outline:3px solid #9f6bbe;outline-offset:2px}
