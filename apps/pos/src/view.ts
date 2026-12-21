@@ -454,14 +454,16 @@ ${store.recipient_name ? '' : `<p class="muted" role="status">${copy.recipientMi
 ${
   shop?.is_active === false
     ? `<p class="muted" role="status">${copy.inactiveNotice}</p><p><a class="button" href="/store">${copy.storeSettings}</a></p></section>${payments ? recentPayments(locale, payments) : ''}</div>`
-    : `<form method="post" action="/payments/checkout">
+    : `<form class="checkout-form" method="post" action="/payments/checkout">
 ${shopField(shop)}
 <input type="hidden" name="submission" value="${escapeHtml(submission)}">
+<div class="checkout-fields">
 <label for="amount">${copy.amount}</label>
 <div class="amount-field"><span>SGD</span><input id="amount" name="amount" inputmode="decimal" autocomplete="off" maxlength="12" placeholder="0.00" required value="${escapeHtml(amount)}"></div>
 <label for="description">${copy.description}</label>
 <input id="description" name="description" value="${escapeHtml(description)}" aria-describedby="description-limit">
 <p id="description-limit" class="muted">${copy.descriptionHelp}</p>
+</div>
 <fieldset class="checkout-method">
 <legend>${copy.paymentMethod}</legend>
 <input id="method-paynow" type="radio" name="payment_method" value="paynow"${paymentMethod === 'paynow' ? ' checked' : ''}>
@@ -734,11 +736,14 @@ a{color:var(--accent)}a:focus-visible,button:focus-visible,input:focus-visible{o
 label{display:block;font-weight:600;margin-bottom:.5rem}input:not([type=checkbox]){width:100%;padding:.8rem 1rem;border:1px solid #a69ab2;border-radius:.65rem;font:inherit;color:inherit;margin-bottom:1rem}
 button,.button{display:inline-flex;align-items:center;justify-content:center;min-height:2.85rem;border:0;border-radius:.65rem;padding:.65rem 1rem;background:var(--accent);color:white;font:inherit;font-weight:650;text-decoration:none;cursor:pointer}
 .confirm{display:flex;align-items:baseline;gap:.55rem;margin-bottom:1.1rem;font-weight:400}
-.workspace{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);align-items:start;gap:clamp(1rem,4vw,2rem);max-width:58rem;margin-inline:auto}
+.workspace{display:grid;grid-template-columns:minmax(0,1fr);gap:clamp(1rem,4vw,2rem)}
+.checkout-form{display:grid;grid-template-columns:minmax(0,1fr);align-items:start;gap:clamp(1rem,3vw,2rem)}
+@media(min-width:768px){
+  .checkout-form{grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr))}
+}
 .payment{max-width:31rem;margin:clamp(.25rem,4vh,2rem) auto}.recent{padding:clamp(1.2rem,3vw,1.75rem)}.recent ul{list-style:none;margin:0;padding:0}
 .recent li+li{border-top:1px solid var(--line)}.recent a{display:flex;align-items:center;justify-content:space-between;gap:.55rem;padding:.65rem .25rem;text-decoration:none;color:inherit}
 .recent a>span:first-child{min-width:0;overflow-wrap:anywhere}.recent .badge{flex:none}.recent a:hover strong{text-decoration:underline}.recent small{display:block;color:#645a70}.recent .badge{margin:0}
-@media(max-width:660px){.workspace{grid-template-columns:1fr}}
 .active-shop{max-width:min(15rem,100%);overflow-wrap:anywhere;font-size:1.15rem;font-weight:700}.store-name{font-size:.88rem;letter-spacing:.04em;font-weight:600;color:#645a70;margin-bottom:.7rem;overflow-wrap:anywhere}
 @media(orientation:portrait) and (max-width:660px){
   .topbar{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;row-gap:.3rem;padding-block:.55rem}
