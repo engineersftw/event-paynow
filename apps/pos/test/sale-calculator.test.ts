@@ -179,3 +179,49 @@ test.skipIf(!testDatabaseUrl)(
     await desktop.mouse.up();
   }
 );
+
+test.skipIf(!testDatabaseUrl)(
+  'the calculator keeps one frame size and blocks double-tap zoom',
+  async (t) => {
+    const { app, openCheckout } = await setup(t);
+    for (const [width, locale, size] of [
+      [360, 'en-SG', 'standard'],
+      [320, 'zh-Hans-SG', 'larger'],
+    ] as const) {
+      const page = await openCheckout({ viewport: { width, height: 700 }, hasTouch: true });
+      await page.context().addCookies([
+        { name: 'pos_text_size', value: size, url: app.origin },
+        { name: 'pos_locale', value: locale, url: app.origin },
+      ]);
+      await page.reload();
+      await page.locator('#open-sale-calculator').tap();
+      const dialog = page.locator('#sale-calculator');
+      const frame = async () => {
+        const box = await dialog.boundingBox();
+        return box && { y: Math.round(box.y), height: Math.round(box.height) };
+      };
+      const resting = await frame();
+      expect(resting).toBeTruthy();
+      for (const key of ['9', '9', '9', '9', '9', '9', '9', '9', '+', '1', '=']) {
+        await page.locator(`.calculator-keys button[data-key="${key}"]`).tap();
+        expect(await frame()).toEqual(resting);
+      }
+      // A division by zero shows a message; the frame still does not move.
+      await page.locator('[data-key="clear"]').tap();
+      for (const key of ['6', '/', '0']) {
+        await page.locator(`.calculator-keys button[data-key="${key}"]`).tap();
+      }
+      expect(await page.locator('[data-status]').textContent()).not.toBe('');
+      expect(await frame()).toEqual(resting);
+      await page.locator('[data-key="clear"]').tap();
+      expect(await frame()).toEqual(resting);
+      // Rapid taps must not zoom the page.
+      expect(
+        await page
+          .locator('.calculator-keys button[data-key="6"]')
+          .evaluate((element) => getComputedStyle(element).touchAction)
+      ).toBe('manipulation');
+      expect(await page.evaluate(() => visualViewport?.scale)).toBe(1);
+    }
+  }
+);
