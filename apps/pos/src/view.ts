@@ -409,13 +409,62 @@ if (/^[A-Za-z0-9_-]{43}$/.test(token)) {
   );
 }
 
+export type TagManagement = {
+  tags: { id: string; label: string; sales: number }[];
+  editable: boolean;
+  error?: string;
+  // The text typed in a form that was refused: a tag id, or '' for the new-tag form.
+  draft?: { id: string; value: string };
+};
+
+function tagSection(
+  locale: Locale,
+  shop: Shop | undefined,
+  { tags, editable, error, draft }: TagManagement
+) {
+  const copy = messages[locale];
+  const rows = tags
+    .map((tag) => {
+      const value = draft?.id === tag.id ? draft.value : tag.label;
+      const name = escapeHtml(tag.label);
+      return editable
+        ? `<li><form method="post" action="/store/tags/${tag.id}">${shopField(shop)}<label class="visually-hidden" for="tag-${tag.id}">${escapeHtml(copy.renameTagLabel.replace('{tag}', tag.label))}</label><input id="tag-${tag.id}" name="name" maxlength="40" required value="${escapeHtml(value)}"><button>${copy.renameTag}</button> <a class="button danger" href="/store/tags/${tag.id}/delete">${copy.deleteTag}</a></form><small class="muted">${copy.tagSales(tag.sales)}</small></li>`
+        : `<li><span>${name}</span> <small class="muted">${copy.tagSales(tag.sales)}</small></li>`;
+    })
+    .join('');
+  return `<section class="card single tag-manager"><h2>${copy.manageTags}</h2><p class="muted">${copy.manageTagsHelp}</p>
+${error ? `<p role="alert" class="error">${escapeHtml(error)}</p>` : ''}
+${editable ? '' : `<p class="muted">${copy.tagsInactive}</p>`}
+${tags.length ? `<ul class="tag-list">${rows}</ul>` : `<p class="muted">${copy.noShopTags}</p>`}
+${editable ? `<form method="post" action="/store/tags">${shopField(shop)}<label for="new-tag">${copy.newTag}</label><input id="new-tag" name="name" maxlength="40" required value="${escapeHtml(draft?.id === '' ? draft.value : '')}"><button>${copy.addTag}</button></form>` : ''}</section>`;
+}
+
+export function deleteTagPage(
+  locale: Locale,
+  shop: Shop | undefined,
+  tag: { id: string; label: string; sales: number }
+) {
+  const copy = messages[locale];
+  return page(
+    locale,
+    copy.deleteTagTitle,
+    `<section class="card single"><h1>${copy.deleteTagTitle}</h1>
+<p>${escapeHtml(copy.deleteTagWarning(tag.label, tag.sales))}</p>
+<form method="post" action="/store/tags/${tag.id}/delete">${shopField(shop)}<button class="danger">${copy.deleteTagButton}</button></form>
+<p><a href="/store">${copy.cancel}</a></p></section>`,
+    true,
+    '/store'
+  );
+}
+
 export function storePage(
   locale: Locale,
   store?: Store,
   error?: string,
   shop?: Shop,
   create = false,
-  team?: { members: Member[]; you: string; link?: string; reset?: ResetTrail | undefined }
+  team?: { members: Member[]; you: string; link?: string; reset?: ResetTrail | undefined },
+  tags?: TagManagement
 ) {
   const copy = messages[locale];
   return page(
@@ -436,7 +485,7 @@ ${shopField(shop)}
 <input id="proxy" name="proxy" maxlength="40" required value="${escapeHtml(store?.proxy_value ?? '')}">
 <label class="confirm"><input type="checkbox" name="registered" value="yes" required> ${copy.confirmProxy}</label>
 <button>${copy.saveStore}</button>
-</form></section>${shop && team ? teamSection(locale, shop, team) : ''}`,
+</form></section>${tags ? tagSection(locale, shop, tags) : ''}${shop && team ? teamSection(locale, shop, team) : ''}`,
     true,
     create ? '/shops/new' : '/store',
     shop
@@ -1021,7 +1070,7 @@ button:hover,.button:hover{background:#4d2068}
 .report-table{overflow-x:auto}.report-table table{border-collapse:collapse;width:100%;text-align:left}.report-table th,.report-table td{padding:.65rem .45rem;border-bottom:1px solid var(--line);vertical-align:top}.report-table th,.report-table time,.report-money{white-space:nowrap}.report-table .description{min-width:9rem;white-space:pre-wrap}.report-table .badge{margin:0}
 .report-pagination{margin-top:1rem}.report-actions{display:flex;align-items:baseline;justify-content:space-between;gap:.75rem;flex-wrap:wrap;margin-bottom:1rem}.report-actions p{margin:0}
 .quiet{background:transparent;color:var(--accent);padding:.15rem}.quiet:hover{background:#f3edf7}
-.danger{background:#962139}.danger:hover{background:#7a1a2e}.badge.inactive{background:#efe9f3;color:#645a70;margin:0 0 0 .3rem}.manage form{margin-bottom:1rem}.manage button,.manage .button{white-space:normal;max-width:100%;text-align:center}
+.danger{background:#962139}.danger:hover{background:#7a1a2e}.badge.inactive{background:#efe9f3;color:#645a70;margin:0 0 0 .3rem}.visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}.tag-list{list-style:none;padding:0;margin:0 0 1rem}.tag-list li{margin-block-end:.75rem}.tag-list form{display:flex;flex-wrap:wrap;gap:.4rem;align-items:center}.tag-list input{flex:1 1 8rem;min-inline-size:0}.tag-manager button,.tag-manager .button{white-space:normal;max-width:100%;text-align:center}.manage form{margin-bottom:1rem}.manage button,.manage .button{white-space:normal;max-width:100%;text-align:center}
 .profile-name{font-size:1.2rem;font-weight:650;overflow-wrap:anywhere}.profile-sign-out{min-height:max(44px,2.75rem);font-size:.85rem;text-decoration:underline}
 `;
 

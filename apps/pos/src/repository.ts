@@ -25,6 +25,8 @@ export type Member = {
   joined_at: Date | null;
 };
 type Scope = string | { shopId: string; account: string };
+const shopOf = (scope: Scope) =>
+  typeof scope === 'string' ? '(SELECT id FROM stores WHERE owner_id = $1)' : '$1';
 const scopeColumn = (scope: Scope) => (typeof scope === 'string' ? 'owner_id' : 'shop_id');
 const scopeId = (scope: Scope) => (typeof scope === 'string' ? scope : scope.shopId);
 const actor = (scope: Scope) => (typeof scope === 'string' ? scope : scope.account);
@@ -450,13 +452,60 @@ export class PosRepository {
   }
 
   async tagSuggestions(scope: Scope, query: string) {
-    const shop = typeof scope === 'string' ? '(SELECT id FROM stores WHERE owner_id = $1)' : '$1';
+    const shop = shopOf(scope);
     const { rows } = await this.db.query<{ label: string }>(
       `SELECT label FROM shop_tags WHERE shop_id = ${shop}
         AND strpos(key, $2) > 0 ORDER BY (key = $2) DESC, key LIMIT 12`,
       [scopeId(scope), query]
     );
     return rows.map((row) => row.label);
+  }
+
+  async shopTags(scope: Scope) {
+    const { rows } = await this.db.query<{ id: string; label: string; sales: number }>(
+      `SELECT t.id, t.label, count(pt.reference)::int AS sales FROM shop_tags t
+       LEFT JOIN payment_tags pt ON pt.shop_id = t.shop_id AND pt.tag_id = t.id
+       WHERE t.shop_id = ${shopOf(scope)} GROUP BY t.id, t.key, t.label ORDER BY t.key`,
+      [scopeId(scope)]
+    );
+    return rows;
+  }
+
+  async addTag(scope: Scope, tag: PaymentTag) {
+    const { rowCount } = await this.db.query(
+      `INSERT INTO shop_tags (shop_id, id, key, label) VALUES (${shopOf(scope)}, $2, $3, $4)
+       ON CONFLICT (shop_id, key) DO NOTHING`,
+      [scopeId(scope), randomUUID(), tag.key, tag.label]
+    );
+    return rowCount === 1;
+  }
+
+  async renameTag(scope: Scope, id: string, tag: PaymentTag): Promise<'ok' | 'taken' | 'missing'> {
+    const { rowCount } = await this.db.query(
+      `UPDATE shop_tags SET label = $3, key = $4
+       WHERE shop_id = ${shopOf(scope)} AND id = $2
+         AND NOT EXISTS (SELECT 1 FROM shop_tags o
+           WHERE o.shop_id = shop_tags.shop_id AND o.key = $4 AND o.id <> $2)`,
+      [scopeId(scope), id, tag.label, tag.key]
+    );
+    if (rowCount === 1) return 'ok';
+    const { rows } = await this.db.query(
+      `SELECT 1 FROM shop_tags WHERE shop_id = ${shopOf(scope)} AND id = $2`,
+      [scopeId(scope), id]
+    );
+    return rows.length ? 'taken' : 'missing';
+  }
+
+  async deleteTag(scope: Scope, id: string) {
+    await this.db.query(
+      `DELETE FROM payment_tags WHERE shop_id = ${shopOf(scope)} AND tag_id = $2`,
+      [scopeId(scope), id]
+    );
+    const { rowCount } = await this.db.query(
+      `DELETE FROM shop_tags WHERE shop_id = ${shopOf(scope)} AND id = $2`,
+      [scopeId(scope), id]
+    );
+    return rowCount === 1;
   }
 
   async recent(scope: Scope) {

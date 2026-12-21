@@ -9,7 +9,7 @@ const tableGrants = [
   { privileges: ['INSERT', 'DELETE'], tables: ['login_attempts', 'sessions'] },
   { privileges: ['SELECT', 'INSERT'], tables: ['shop_members', 'shop_invitations'] },
   { privileges: ['SELECT', 'INSERT'], tables: ['shop_tags', 'payment_tags'] },
-  { privileges: ['DELETE'], tables: ['payment_tags'] },
+  { privileges: ['DELETE'], tables: ['payment_tags', 'shop_tags'] },
   // Reset sales deletes a shop's payments; leaving or removing a shopkeeper deletes a membership.
   { privileges: ['DELETE'], tables: ['payments', 'shop_members'] },
 ];
@@ -18,6 +18,9 @@ const columnGrants = [
   { table: 'shop_invitations', column: 'redeemed_by' },
   // Removing a shopkeeper locks the shop's membership rows with SELECT ... FOR UPDATE.
   { table: 'shop_members', column: 'joined_at' },
+  // Renaming a tag changes its label and its lookup key.
+  { table: 'shop_tags', column: 'label' },
+  { table: 'shop_tags', column: 'key' },
 ];
 
 async function connectionIdentity(pool: Pool) {

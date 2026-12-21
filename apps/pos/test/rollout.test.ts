@@ -182,6 +182,31 @@ test.skipIf(!testDatabaseUrl)(
         ]),
         { constraint: 'payment_tags_payment_fkey' }
       );
+      // Store settings tags: add, rename, collide, delete, all under the restricted login.
+      assert.equal((await app.post('/store/tags', { shop, name: 'Gift' }, session)).status, 303);
+      const gift = (
+        await admin.query('SELECT id FROM shop_tags WHERE shop_id = $1 AND key = $2', [
+          shop,
+          'gift',
+        ])
+      ).rows[0].id;
+      assert.equal(
+        (await app.post(`/store/tags/${gift}`, { shop, name: 'Gifts' }, session)).status,
+        303
+      );
+      assert.equal(
+        (await app.post(`/store/tags/${gift}`, { shop, name: 'TEA' }, session)).status,
+        422
+      );
+      assert.equal(
+        (await admin.query('SELECT label FROM shop_tags WHERE id = $1', [gift])).rows[0].label,
+        'Gifts'
+      );
+      assert.equal((await app.post(`/store/tags/${gift}/delete`, { shop }, session)).status, 303);
+      assert.equal(
+        (await admin.query('SELECT 1 FROM shop_tags WHERE id = $1', [gift])).rowCount,
+        0
+      );
       const reset = await app.post('/store/reset', { shop, confirm: 'Rollout shop' }, session);
       assert.equal(reset.status, 303);
       assert.equal((await admin.query('SELECT 1 FROM payments')).rowCount, 0);

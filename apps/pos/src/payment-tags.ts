@@ -20,3 +20,10 @@ export function parsePaymentTags(input: unknown): PaymentTag[] | undefined {
   }
   return [...tags.keys()].sort().map((key) => tags.get(key)!);
 }
+
+// One tag name from Store settings: the same rules as a line at checkout.
+export function parseTagName(input: unknown): PaymentTag | undefined {
+  if (typeof input !== 'string') return;
+  const tags = parsePaymentTags(input.replace(/[\r\n]+/g, ' '));
+  return tags?.length === 1 ? tags[0] : undefined;
+}

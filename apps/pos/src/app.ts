@@ -7,7 +7,12 @@ import { posIcon, posLogo, posPreview } from './brand';
 import { type CounterReply, counterViewHeader, counterViewVersion } from './counter-view';
 import type { IdentityProvider } from './identity';
 import { isLocale, type Locale, localeFromPreference, messages } from './locale';
-import { normalizeTagKey, type PaymentDetailsDraft, parsePaymentTags } from './payment-tags';
+import {
+  normalizeTagKey,
+  type PaymentDetailsDraft,
+  parsePaymentTags,
+  parseTagName,
+} from './payment-tags';
 import { parseReportQuery, reportPath } from './report';
 import { reportCsvHeader, reportCsvRow } from './report-csv';
 import type { Payment, Person, PosRepository, Shop } from './repository';
@@ -17,6 +22,7 @@ import {
   checkoutPage,
   counterScript,
   counterScriptPath,
+  deleteTagPage,
   inviteLandingPage,
   invitePage,
   landingPage,
@@ -30,6 +36,7 @@ import {
   storePage,
   stylesheet,
   stylesheetPath,
+  type TagManagement,
   voidPaymentPage,
 } from './view';
 import { currentViewContext, withViewContext } from './view-context';
@@ -696,9 +703,94 @@ export function createApp(
               you: response.locals.owner,
               reset: await repository.lastReset(shop.id),
             }
-          : undefined
+          : undefined,
+        await tagManagement(response)
       )
     );
+  });
+
+  async function tagManagement(
+    response: Response,
+    extra: Pick<TagManagement, 'error' | 'draft'> = {}
+  ): Promise<TagManagement> {
+    return {
+      tags: await repository.shopTags(paymentScope(response)),
+      editable: !inactive(response),
+      ...extra,
+    };
+  }
+
+  const tagAction =
+    (
+      change: (
+        repo: PosRepository,
+        request: Request,
+        scope: ReturnType<typeof paymentScope>,
+        copy: (typeof messages)[Locale]
+      ) => Promise<string | undefined>,
+      draftId: (request: Request) => string
+    ) =>
+    async (request: Request, response: Response) => {
+      if (!matchesShop(request, response)) return shopError(response);
+      const locale = requestLocale(response);
+      const store = requestShop(response) ?? (await repository.store(response.locals.owner));
+      if (!store) return response.redirect(303, '/store');
+      const error = await writeInShop(response, (repo) =>
+        change(repo, request, paymentScope(response), messages[locale])
+      );
+      if (!error) return response.redirect(303, '/store');
+      return response.status(422).send(
+        storePage(
+          locale,
+          store,
+          undefined,
+          requestShop(response),
+          false,
+          undefined,
+          await tagManagement(response, {
+            error,
+            draft: { id: draftId(request), value: formValue(request, 'name') },
+          })
+        )
+      );
+    };
+  const tagId = (request: Request) => {
+    const id = String(request.params.id ?? '');
+    return uuidPattern.test(id) ? id : '';
+  };
+
+  app.post(
+    '/store/tags',
+    tagAction(
+      async (repo, request, scope, copy) => {
+        const tag = parseTagName(formValue(request, 'name'));
+        if (!tag) return copy.tagNameInvalid;
+        if (!(await repo.addTag(scope, tag))) return copy.tagExists;
+      },
+      () => ''
+    )
+  );
+  app.post(
+    '/store/tags/:id',
+    tagAction(async (repo, request, scope, copy) => {
+      const tag = parseTagName(formValue(request, 'name'));
+      if (!tag) return copy.tagNameInvalid;
+      const id = tagId(request);
+      if (id && (await repo.renameTag(scope, id, tag)) === 'taken') return copy.tagExists;
+    }, tagId)
+  );
+  app.get('/store/tags/:id/delete', async (request, response) => {
+    const tag = (await repository.shopTags(paymentScope(response))).find(
+      (row) => row.id === tagId(request)
+    );
+    if (!tag || inactive(response)) return response.redirect(303, '/store');
+    return response.send(deleteTagPage(requestLocale(response), requestShop(response), tag));
+  });
+  app.post('/store/tags/:id/delete', async (request, response) => {
+    if (!matchesShop(request, response)) return shopError(response);
+    const id = tagId(request);
+    if (id) await writeInShop(response, (repo) => repo.deleteTag(paymentScope(response), id));
+    return response.redirect(303, '/store');
   });
 
   function saveStore(create = false) {
