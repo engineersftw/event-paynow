@@ -340,3 +340,29 @@ test.skipIf(!testDatabaseUrl)(
     }
   }
 );
+
+test.skipIf(!testDatabaseUrl)('the calculator Cancel button is light gray', async (t) => {
+  const { openCheckout } = await setup(t);
+  const page = await openCheckout({ viewport: { width: 1024, height: 700 } });
+  await page.locator('#open-sale-calculator').click();
+  const read = (selector: string) =>
+    page.locator(selector).evaluate((element) => {
+      const style = getComputedStyle(element);
+      return { background: style.backgroundColor, color: style.color };
+    });
+  const cancel = page.locator('.calculator-actions [data-cancel]');
+  expect(await read('.calculator-actions [data-cancel]')).toEqual({
+    background: 'rgb(231, 229, 234)',
+    color: 'rgb(101, 42, 136)',
+  });
+  // The keys keep their light purple, so Cancel reads as a different kind of button.
+  expect((await read('.calculator-keys [data-key="6"]')).background).toBe('rgb(243, 237, 247)');
+  await cancel.hover();
+  expect((await read('.calculator-actions [data-cancel]')).background).toBe('rgb(219, 216, 224)');
+  await page.mouse.down();
+  expect(await read('.calculator-actions [data-cancel]')).toEqual({
+    background: 'rgb(101, 42, 136)',
+    color: 'rgb(255, 255, 255)',
+  });
+  await page.mouse.up();
+});
