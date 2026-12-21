@@ -59,6 +59,24 @@ test.skipIf(!testDatabaseUrl)('payment page leads with amount and description', 
     /badge pending[\s\S]*PayNow[\s\S]*Reference/
   );
 
+  // Tags sit below the reference number, inside the details group, not under the description.
+  const tagged = await get((await open({ description: 'Earring', tags: 'Jewelry\nGift' })).path);
+  order(tagged, [
+    'class="description"',
+    'class="payment-qr"',
+    'class="payment-meta"',
+    'Reference',
+    'class="payment-tags"',
+    'class="payment-edit"',
+  ]);
+  assert.match(
+    tagged.slice(tagged.indexOf('class="payment-meta"')),
+    /Reference[\s\S]*payment-tag">Gift[\s\S]*payment-tag">Jewelry/
+  );
+  assert.equal(tagged.split('class="payment-tags"').length - 1, 1);
+  const tagless = await get((await open({ description: 'Plain' })).path);
+  assert.doesNotMatch(tagless, /class="payment-tags"/);
+
   const bare = await get((await open({})).path);
   assert.doesNotMatch(bare, /class="description"/);
   order(bare, ['class="total"', 'class="payment-qr"', 'class="payment-meta"']);

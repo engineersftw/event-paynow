@@ -763,7 +763,8 @@ export function paymentPage(
   ].join('');
   const details = `<div class="payment-meta"><p class="badge ${payment.status}">${copy[payment.status]}</p>
 <p class="reference">${copy.paymentMethod} · <strong>${copy.paymentMethods[payment.payment_method]}</strong></p>
-<p class="reference">${copy.reference} <strong>${reference}</strong></p></div>`;
+<p class="reference">${copy.reference} <strong>${reference}</strong></p>
+${tagBadges(payment.tags)}</div>`;
   const revision = `<input type="hidden" name="revision" value="${payment.revision}">${shopField(shop)}`;
   const detailsEditor =
     !frozen && payment.status !== 'voided'
@@ -790,7 +791,6 @@ ${tagPicker(copy, editDetails?.tags ?? payment.tags?.join('\n') ?? '', shop)}
 <div class="store-name">${escapeHtml(payment.merchant_name)}</div>
 <h1 class="total"><span>SGD</span> ${amount}</h1>
 ${payment.description ? `<p class="description">${escapeHtml(payment.description)}</p>` : ''}
-${tagBadges(payment.tags)}
 ${error ? `<p class="error" role="alert">${escapeHtml(error)}</p>` : ''}
 ${
   active
