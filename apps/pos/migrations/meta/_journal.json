@@ -64,6 +64,13 @@
       "when": 1797825104383,
       "tag": "0008_reset_trail",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797853505977,
+      "tag": "0009_payment_tags",
+      "breakpoints": true
     }
   ]
 }

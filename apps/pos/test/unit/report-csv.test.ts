@@ -25,15 +25,15 @@ const row: ReportRow = {
 test('CSV fields use stable headers, quoted UTF-8 text, SGD and Singapore timestamps', () => {
   assert.equal(
     reportCsvHeader,
-    'reference,description,amount_sgd,status,billed_at,confirmed_at,created_by,confirmed_by,voided_by,payment_method\r\n'
+    'reference,description,amount_sgd,status,billed_at,confirmed_at,created_by,confirmed_by,voided_by,payment_method,tags\r\n'
   );
   assert.equal(
     reportCsvRow(row),
-    'ABCDEF2345,"茶, ""热""\n少糖",7.25,confirmed,2026-07-06T00:00:00+08:00,2026-07-07T01:01:22+08:00,,,,paynow\r\n'
+    'ABCDEF2345,"茶, ""热""\n少糖",7.25,confirmed,2026-07-06T00:00:00+08:00,2026-07-07T01:01:22+08:00,,,,paynow,\r\n'
   );
   assert.equal(
     reportCsvRow({ ...row, description: null, status: 'voided', received_at: null }),
-    'ABCDEF2345,,7.25,voided,2026-07-06T00:00:00+08:00,,,,,paynow\r\n'
+    'ABCDEF2345,,7.25,voided,2026-07-06T00:00:00+08:00,,,,,paynow,\r\n'
   );
 });
 
@@ -55,6 +55,6 @@ test('CSV people columns hold names only, with a fallback and formula-safe text'
     voided_by: null,
   };
   const line = reportCsvRow(people);
-  assert.ok(line.endsWith(`+08:00,"'=HYPERLINK(""x"")",Shopkeeper,,paynow\r\n`));
+  assert.ok(line.endsWith(`+08:00,"'=HYPERLINK(""x"")",Shopkeeper,,paynow,\r\n`));
   assert.ok(!line.includes('@example.com'));
 });

@@ -183,7 +183,12 @@ test.skipIf(!testDatabaseUrl)(
       const submissionId = await submission.inputValue();
       const expandedAmount = (await amount.boundingBox())!.y;
       await amount.focus();
-      for (const selector of ['#description', '#method-paynow', '.checkout .primary']) {
+      for (const selector of [
+        '#description',
+        '.tag-picker summary',
+        '#method-paynow',
+        '.checkout .primary',
+      ]) {
         await page.keyboard.press('Tab');
         expect(
           await page.locator(selector).evaluate((field) => field === document.activeElement)

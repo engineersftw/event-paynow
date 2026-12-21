@@ -1,7 +1,7 @@
 import { type ReportRow, reportAmount, reportPerson } from './report';
 
 export const reportCsvHeader =
-  'reference,description,amount_sgd,status,billed_at,confirmed_at,created_by,confirmed_by,voided_by,payment_method\r\n';
+  'reference,description,amount_sgd,status,billed_at,confirmed_at,created_by,confirmed_by,voided_by,payment_method,tags\r\n';
 
 const singaporeTimestamp = new Intl.DateTimeFormat('en-GB', {
   timeZone: 'Asia/Singapore',
@@ -41,6 +41,7 @@ export function reportCsvRow(row: ReportRow) {
       csvDescription(reportPerson(row, role, false, 'Shopkeeper') ?? '')
     ),
     row.payment_method,
+    row.tags?.length ? csvDescription(JSON.stringify(row.tags)) : '',
   ];
   return `${fields.join(',')}\r\n`;
 }

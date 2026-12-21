@@ -1,7 +1,7 @@
 import type { CounterReply } from './counter-view';
 
 export function initializeCounterNavigation(
-  mountCalculator: () => void,
+  mountControls: () => void,
   viewHeader: string,
   version: string
 ) {
@@ -83,7 +83,7 @@ export function initializeCounterNavigation(
     const shopLink = document.querySelector('header .active-shop');
     if (reply.path === '/') shopLink?.setAttribute('aria-current', 'page');
     else shopLink?.removeAttribute('aria-current');
-    mountCalculator();
+    mountControls();
     showStatus();
     content.inert = false;
     focusHeading();

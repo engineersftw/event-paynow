@@ -26,9 +26,12 @@ If the POS cannot confirm a new sale, select **Retry this sale** to submit the s
 - For PayNow, leave **PayNow** selected and choose **Generate PayNow QR**. Verify the credit in your banking app before selecting **Mark as received**.
 - For physical cash, select **Cash** and choose **Record cash received** after taking the money. The POS saves the sale as received immediately and displays a Cash confirmation.
 - Add an optional description of up to 120 characters to either type of sale. Shopkeepers can see it in Recent payments, payment details and Reports, including their CSV downloads.
+- Use **Tags** to add up to 10 labels to either payment method. Focus the field to see shop tags, type to narrow suggestions, or use **Create** to add a new one. **Edit details** on a pending or confirmed payment lets you correct its description and tags.
 - Open a pending payment and select **Edit amount** to correct it. Use the replacement QR and confirm the credited amount in your banking app before marking the payment as received.
 - Open a pending payment and select **Void payment**, then **Confirm void**. It disappears from Recent payments and the POS retires its QR. You can still open the voided record from its original link. A copied QR cannot be revoked by the POS, and voiding cannot reverse a transfer.
 - Received payments remain in Recent payments and are closed to amount edits and voiding.
+
+Reports can filter by any selected tag. The billed and confirmed totals still cover the entire date range. The CSV matches the filtered rows and appends a `tags` column after `payment_method`. Tagged rows use a JSON array of names and untagged rows leave the cell empty. Existing columns keep their positions.
 
 ## Operating multiple shops
 
@@ -229,6 +232,8 @@ Create a `pos-production` GitHub environment and restrict deployments to the `ma
 Use the session pooler URLs from Supabase with the correct credentials and project suffix. The workflow selects the local and container CA paths automatically. Wrangler derives the route from `POS_ORIGIN` and passes only the runtime database URL and Google client secret to the Worker as secrets. The Cloudflare token needs permission to create the Worker on the first deploy and `Workers Routes Write` for the Custom Domain's zone. [Cloudflare Containers deployment](https://developers.cloudflare.com/containers/guides/deploy/) · [Workers permissions](https://developers.cloudflare.com/workers/authorization/workers/) · [Cloudflare Worker secrets](https://developers.cloudflare.com/workers/configuration/secrets/)
 
 ### Release and verify
+
+Migration `0009` adds shop tags and payment links. Existing payments start untagged. The release grants the runtime login access to the tag tables after migration. CSV consumers can read the new rightmost `tags` column as a JSON array when the cell is populated.
 
 1. After merging to `main`, select **Actions → Deploy POS → Run workflow**, with `main` selected. Releases are serialized. If migration or runtime grant verification fails, the workflow stops before publishing.
 2. Check the workflow's public readiness step. On the first release, verify that the database has the POS tables and that `__drizzle_migrations` records the baseline and subsequent migrations, and confirm the workflow verified the [Express table grants](#create-the-express-database-login). Run the [checkout smoke test](#5-verify-before-using-the-pos-at-the-counter) to verify Google sign-in and Supabase reads and writes.
