@@ -32,6 +32,28 @@ const swapIcon =
 const profileIcon =
   '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20v-2a7 7 0 0 1 14 0v2"/></svg>';
 
+const checkoutHeaderScript = `
+(() => {
+  const header = document.getElementById('checkout-header');
+  const preference = 'pos_checkout_header';
+  try {
+    header.open = localStorage.getItem(preference) !== 'collapsed';
+  } catch {
+    // A storage restriction still allows the native disclosure to work.
+  }
+  let wasOpen = header.open;
+  header.addEventListener('toggle', () => {
+    if (header.open === wasOpen) return;
+    wasOpen = header.open;
+    try {
+      localStorage.setItem(preference, wasOpen ? 'expanded' : 'collapsed');
+    } catch {
+      // Keep the selection for the current page.
+    }
+  });
+})();
+`;
+
 const escapeHtml = (value: string) =>
   value.replace(/[&<>"']/g, (character) => entities[character]!);
 
@@ -77,7 +99,8 @@ export function page(
   content: string,
   signedIn = false,
   returnTo = '/',
-  shop?: Shop
+  shop?: Shop,
+  checkoutNonce?: string
 ) {
   const copy = messages[locale];
   const title = `${typeof heading === 'string' ? heading : heading.text} · PayNow POS`;
@@ -107,7 +130,13 @@ export function page(
 <title>${escapeHtml(title)}</title><link rel="stylesheet" href="${stylesheetPath}">
 <link rel="icon" type="${posIcon.type}" sizes="${posIcon.width}x${posIcon.height}" href="${posIcon.path}">
 ${metadata}
-</head><body><header><div class="topbar"><div class="header-row">
+</head><body><header>${
+    checkoutNonce
+      ? `<details id="checkout-header" class="checkout-header" open><summary class="checkout-header-toggle">
+<span class="checkout-header-chevron" aria-hidden="true"></span><span class="checkout-header-hide">${copy.hideHeader}</span><span class="checkout-header-show">${copy.showHeader}</span>
+</summary>`
+      : ''
+  }<div class="topbar"><div class="header-row">
 <a class="brand" href="/"><img src="${posLogo.path}" width="${posLogo.width}" height="${posLogo.height}" alt="PayNow POS"></a>
 ${
   signedIn
@@ -132,7 +161,7 @@ ${
 <form class="language-switch" method="post" action="/language" aria-label="${copy.language}">
 <input type="hidden" name="returnTo" value="${escapeHtml(returnTo)}">${languageButtons}
 </form></details>${signedIn ? `<a href="/profile" class="profile-link" aria-label="${copy.profile}"${returnTo === '/profile' ? ' aria-current="page"' : ''}>${profileIcon}</a>` : ''}</div></div>
-</header><main>${content}</main></body></html>`;
+${checkoutNonce ? `</details><script nonce="${escapeHtml(checkoutNonce)}">${checkoutHeaderScript}</script>` : ''}</header><main${checkoutNonce ? ' class="checkout-main"' : ''}>${content}</main></body></html>`;
 }
 
 export function profilePage(locale: Locale, shop?: Shop) {
@@ -398,6 +427,7 @@ export function checkoutPage(
   store: Store,
   submission: string,
   payments: Payment[] | undefined,
+  nonce: string,
   {
     amount = '',
     description = '',
@@ -444,7 +474,8 @@ ${shopField(shop)}
 }`,
     true,
     '/',
-    shop
+    shop,
+    nonce
   );
 }
 
@@ -671,6 +702,21 @@ nav,.language-switch{display:flex;align-items:center;flex-wrap:wrap;gap:clamp(.6
 html[data-text=large]{font-size:125%}html[data-text=larger]{font-size:150%}
 .icon{flex:none;width:1.1em;height:1.1em}
 main{max-width:72rem;margin:auto;padding:clamp(1rem,5vw,3rem)}
+.checkout-main{padding-block-start:1rem}
+.checkout-header{--checkout-toggle-size:44px;position:relative;max-width:72rem;margin:auto;padding-inline:clamp(.75rem,3.5vw,2.5rem)}
+.checkout-header[open]{padding-inline:0 calc(var(--checkout-toggle-size) + .5rem)}
+.checkout-header-toggle{
+  display:flex;align-items:center;justify-content:center;gap:.6rem;margin-inline-start:auto;
+  width:max-content;min-width:var(--checkout-toggle-size);min-height:var(--checkout-toggle-size);
+  padding-inline:.65rem;color:var(--accent);font-size:.9rem;font-weight:650;cursor:pointer;list-style:none
+}
+.checkout-header-toggle::-webkit-details-marker{display:none}
+.checkout-header-toggle:focus-visible{outline:3px solid #9f6bbe;outline-offset:-3px;border-radius:.65rem}
+.checkout-header-chevron{width:.55rem;height:.55rem;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg);margin-block-end:.25rem}
+.checkout-header-hide,.checkout-header[open] .checkout-header-show{display:none}
+.checkout-header[open] .checkout-header-hide{display:block;position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.checkout-header[open] .checkout-header-toggle{position:absolute;inset-inline-end:.4rem;inset-block-start:50%;transform:translateY(-50%);border:1px solid var(--line);border-radius:.65rem}
+.checkout-header[open] .checkout-header-chevron{transform:rotate(225deg);margin-block: .25rem 0}
 h1,h2,p{margin:0 0 1rem}h1{font-size:clamp(1.7rem,4vw,2.7rem);line-height:1.12;letter-spacing:-.04em}h2{font-size:1.1rem;letter-spacing:-.015em}
 a{color:var(--accent)}a:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid #9f6bbe;outline-offset:3px}
 .card{background:#fff;border:1px solid var(--line);border-radius:1.4rem;padding:clamp(1.25rem,4vw,2.5rem);min-width:0}
@@ -688,7 +734,7 @@ a{color:var(--accent)}a:focus-visible,button:focus-visible,input:focus-visible{o
 label{display:block;font-weight:600;margin-bottom:.5rem}input:not([type=checkbox]){width:100%;padding:.8rem 1rem;border:1px solid #a69ab2;border-radius:.65rem;font:inherit;color:inherit;margin-bottom:1rem}
 button,.button{display:inline-flex;align-items:center;justify-content:center;min-height:2.85rem;border:0;border-radius:.65rem;padding:.65rem 1rem;background:var(--accent);color:white;font:inherit;font-weight:650;text-decoration:none;cursor:pointer}
 .confirm{display:flex;align-items:baseline;gap:.55rem;margin-bottom:1.1rem;font-weight:400}
-.workspace{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);align-items:start;gap:clamp(1rem,4vw,2rem);max-width:58rem;margin:clamp(.25rem,4vh,2rem) auto}
+.workspace{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);align-items:start;gap:clamp(1rem,4vw,2rem);max-width:58rem;margin-inline:auto}
 .payment{max-width:31rem;margin:clamp(.25rem,4vh,2rem) auto}.recent{padding:clamp(1.2rem,3vw,1.75rem)}.recent ul{list-style:none;margin:0;padding:0}
 .recent li+li{border-top:1px solid var(--line)}.recent a{display:flex;align-items:center;justify-content:space-between;gap:.55rem;padding:.65rem .25rem;text-decoration:none;color:inherit}
 .recent a>span:first-child{min-width:0;overflow-wrap:anywhere}.recent .badge{flex:none}.recent a:hover strong{text-decoration:underline}.recent small{display:block;color:#645a70}.recent .badge{margin:0}
@@ -710,6 +756,14 @@ button,.button{display:inline-flex;align-items:center;justify-content:center;min
   .header-row>*{flex:none}
   .account-nav{flex-wrap:nowrap;white-space:nowrap}
   .active-shop{max-width:none;white-space:nowrap}
+}
+@media(orientation:portrait) and (max-width:440px){
+  .checkout-header[open]{padding:0}
+  .checkout-header[open] .checkout-header-toggle{inset-block-start:.4rem;inset-inline-end:.75rem;transform:none}
+  .checkout-header .topbar{grid-template-columns:minmax(0,1fr);padding-block-start:.6rem}
+  .checkout-header .brand{max-width:calc(100% - var(--checkout-toggle-size) - .5rem)}
+  .checkout-header .header-menus,html[data-text=larger] .checkout-header .header-menus{grid-area:2/1;justify-self:end}
+  .checkout-header .account-nav{grid-row:3}
 }
 .amount-field{display:flex;align-items:center;border:1px solid #a69ab2;border-radius:.8rem;padding:0 1rem;margin-bottom:1.15rem;gap:.6rem}
 .amount-field:focus-within{outline:3px solid #9f6bbe;outline-offset:2px}

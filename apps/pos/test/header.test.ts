@@ -81,6 +81,7 @@ test.skipIf(!testDatabaseUrl)('keeps the header usable in portrait and landscape
       { name: 'pos_text_size', value: 'larger', url: app.origin },
     ]);
     const header = page.locator('header');
+    const checkoutToggle = header.locator('.checkout-header-toggle');
     const activeShop = header.getByRole('link', { name: shopName });
     const profile = header.locator('.profile-link');
     const profileName = page.locator('.profile-name');
@@ -106,6 +107,12 @@ test.skipIf(!testDatabaseUrl)('keeps the header usable in portrait and landscape
       await header.getByRole('button', { name: label, exact: true }).click();
       expect(await page.locator('html').getAttribute('lang')).toBe(locale);
       await noPageOverflow();
+      await checkoutToggle.tap();
+      expect(await page.locator('#amount').isVisible()).toBe(true);
+      expect(await checkoutToggle.isVisible()).toBe(true);
+      await noPageOverflow();
+      await checkoutToggle.press('Enter');
+      expect(await activeShop.isVisible()).toBe(true);
       expect(await header.textContent()).not.toContain(name);
       expect(await header.locator('[action="/auth/sign-out"]').count()).toBe(0);
       await shopTrigger.tap();
@@ -151,6 +158,10 @@ test.skipIf(!testDatabaseUrl)('keeps the header usable in portrait and landscape
       expect(
         await header.locator('.header-row').evaluate((row) => row.scrollWidth > row.clientWidth)
       ).toBe(true);
+      await checkoutToggle.tap();
+      await noPageOverflow();
+      expect(await header.locator('.topbar').isVisible()).toBe(false);
+      await checkoutToggle.press('Enter');
     }
     await header.locator('.brand').focus();
     for (const selector of [

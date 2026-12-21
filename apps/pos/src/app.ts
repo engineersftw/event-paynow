@@ -47,6 +47,12 @@ const pagePolicy =
 const paymentImagePolicy = pagePolicy.replace("img-src 'self'", "img-src 'self' data:");
 const randomToken = () => randomBytes(32).toString('base64url');
 
+function checkoutNonce(response: Response) {
+  const nonce = randomToken();
+  response.set('Content-Security-Policy', `${pagePolicy}; script-src 'nonce-${nonce}'`);
+  return nonce;
+}
+
 function cookieValue(request: Request, name: string) {
   const prefix = `${name}=`;
   return request.headers.cookie
@@ -600,6 +606,7 @@ export function createApp(
         store,
         randomUUID(),
         await repository.recent(paymentScope(response)),
+        checkoutNonce(response),
         { shop }
       )
     );
@@ -704,13 +711,20 @@ export function createApp(
       const description = descriptionInput.trim() || null;
       const submission = formValue(request, 'submission');
       const redisplay = (status: number, error: string, formSubmission = submission) => {
-        const html = checkoutPage(locale, store, formSubmission, undefined, {
-          amount: input,
-          description: descriptionInput,
-          error,
-          paymentMethod,
-          shop,
-        });
+        const html = checkoutPage(
+          locale,
+          store,
+          formSubmission,
+          undefined,
+          checkoutNonce(response),
+          {
+            amount: input,
+            description: descriptionInput,
+            error,
+            paymentMethod,
+            shop,
+          }
+        );
         return response.status(status).send(html);
       };
       if (!amount || !uuidPattern.test(submission)) {
