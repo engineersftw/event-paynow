@@ -846,10 +846,12 @@ button,.button{display:inline-flex;align-items:center;justify-content:center;min
   .checkout-header .account-nav{grid-row:3}
 }
 .amount-field{display:flex;align-items:center;border:1px solid #a69ab2;border-radius:.8rem;padding:0 1rem;margin-bottom:1.15rem;gap:.6rem}
-.checkout-amount{display:flex;align-items:center;gap:.45rem;margin-bottom:1.15rem}
+.checkout-amount{display:flex;align-items:stretch;gap:.45rem;margin-bottom:1.15rem}
 .checkout-amount .amount-field{flex:1;min-inline-size:0;margin-bottom:0}
-#open-sale-calculator{flex:none;min-inline-size:44px;min-block-size:44px;padding:.4rem;color:var(--accent);background:#f3edf7;border:1px solid var(--line)}
+#open-sale-calculator{flex:none;align-self:stretch;inline-size:3.5rem;min-inline-size:44px;min-block-size:44px;padding:.4rem;border-radius:.8rem;color:var(--accent);background:#f3edf7;border:1px solid var(--line)}
+#open-sale-calculator .icon{width:clamp(1.4rem,60%,2.5rem);height:auto}
 #open-sale-calculator[hidden]{display:none}
+@media(max-width:440px){#open-sale-calculator{inline-size:44px}}
 .sale-calculator{width:min(calc(100% - 1rem),24rem);max-width:none;max-height:calc(100% - 1rem);overflow-y:auto;border:1px solid var(--line);border-radius:1rem;background:white;color:inherit;padding:clamp(.75rem,3vw,1.25rem)}
 .sale-calculator::backdrop{background:#20172b80}
 .calculator-display{background:#f6f3f8;border-radius:.65rem;padding:.5rem .7rem;text-align:end;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}

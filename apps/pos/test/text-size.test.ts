@@ -159,6 +159,8 @@ test.skipIf(!testDatabaseUrl)(
       await page.goto(payment);
       await page.locator('.text-size-menu summary').click();
       await page.getByRole('button', { name: 'Large', exact: true }).click();
+      // Let the form post and its redirect finish before reloading.
+      await page.waitForFunction(() => document.documentElement.dataset.text === 'large');
       await page.reload();
       assert.equal(await page.locator('html').getAttribute('data-text'), 'large');
     } finally {
