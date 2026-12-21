@@ -123,11 +123,15 @@ async function sendPaymentPage(
   options?: { error?: string; editAmount?: string; people?: Map<string, Person> }
 ) {
   let qrImage: string | undefined;
+  // The nonce lets only the short header-toggle script run on this page.
+  const nonce = randomToken();
+  const policy = (images: string) => `${images}; script-src 'nonce-${nonce}'`;
+  response.set('Content-Security-Policy', policy(pagePolicy));
   if (payment.payment_method === 'paynow' && payment.status === 'pending') {
     try {
       const png = await paymentQrPng(payment.payload);
       qrImage = `data:image/png;base64,${png.toString('base64')}`;
-      response.set('Content-Security-Policy', paymentImagePolicy);
+      response.set('Content-Security-Policy', policy(paymentImagePolicy));
     } catch {
       // Keep edit and void available if rendering the QR fails.
       console.error('POS QR rendering failed');
@@ -137,6 +141,7 @@ async function sendPaymentPage(
     paymentPage(requestLocale(response), payment, {
       ...options,
       qrImage,
+      nonce,
       shop: requestShop(response),
     })
   );
