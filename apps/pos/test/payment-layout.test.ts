@@ -141,3 +141,159 @@ test.skipIf(!testDatabaseUrl)('payment page leads with amount and description', 
     await browser.close();
   }
 });
+
+async function setUp(t: Parameters<typeof httpApp>[0]) {
+  const pool = await testDatabase(t as never);
+  const repo = new PosRepository(pool);
+  const app = await httpApp(t, repo, undefined, true);
+  const session = await app.signIn('owner');
+  assert.equal(
+    (
+      await app.post(
+        '/shops/new',
+        { name: 'North counter', proxy: '91234567', registered: 'yes', recipient: 'North Ltd' },
+        session
+      )
+    ).status,
+    303
+  );
+  const shop = (await pool.query('SELECT id FROM stores')).rows[0].id as string;
+  const sell = async (extra: Record<string, string> = {}, route = '/payments') =>
+    (
+      await app.post(
+        route,
+        { shop, submission: randomUUID(), amount: '19.00', description: 'Bracelet', ...extra },
+        session
+      )
+    ).headers.get('location')!;
+  return { ...app, pool, shop, session, sell };
+}
+
+test.skipIf(!testDatabaseUrl)(
+  'one edit form, with the actions at the end of the card',
+  async (t) => {
+    const app = await setUp(t);
+    const get = async (path: string) => (await app.get(path, app.session)).text();
+
+    // Pending PayNow: one form with amount, description and tags; links come last.
+    const pending = await app.sell({ description: 'Earring', tags: 'Jewelry' });
+    const html = await get(pending);
+    assert.equal(html.split('class="payment-edit"').length - 1, 1);
+    assert.doesNotMatch(html, /Edit amount|Save amount/);
+    assert.equal(html.split(`<form method="post" action="${pending}/details">`).length - 1, 1);
+    const form = html.slice(html.indexOf(`action="${pending}/details"`));
+    order(form, ['name="amount"', 'name="description"', 'name="tags"', 'Save details']);
+    order(html, [
+      'class="payment-meta"',
+      'class="payment-edit"',
+      'class="payment-links"',
+      'Back to checkout',
+      'Void payment',
+    ]);
+    assert.ok(
+      html.indexOf('</section>') > html.indexOf('Void payment'),
+      'links are inside the card'
+    );
+    assert.doesNotMatch(html.slice(html.indexOf('Void payment')), /payment-edit|<form/);
+
+    // Received and cash payments have no amount field and keep the New sale button last.
+    const received = await app.sell();
+    await app.post(`${received}/receive`, { shop: app.shop, revision: '0' }, app.session);
+    const cash = await app.sell({ payment_method: 'cash' }, '/payments/checkout');
+    for (const path of [received, cash]) {
+      const page = await get(path);
+      assert.doesNotMatch(page, /name="amount"/, path);
+      order(page, ['class="payment-meta"', 'class="payment-edit"', 'New sale']);
+      assert.equal(page.split('class="payment-edit"').length - 1, 1, path);
+    }
+  }
+);
+
+test.skipIf(!testDatabaseUrl)(
+  'the single form saves amount and details together or not at all',
+  async (t) => {
+    const app = await setUp(t);
+    const path = await app.sell({ description: 'Earring', tags: 'Jewelry' });
+    const reference = path.split('/').at(-1)!;
+    const row = async () =>
+      (
+        await app.pool.query(
+          'SELECT amount_cents, original_amount_cents, description, revision, status FROM payments WHERE reference = $1',
+          [reference]
+        )
+      ).rows[0];
+    const post = (body: Record<string, string>) =>
+      app.post(`${path}/details`, { shop: app.shop, ...body }, app.session);
+    assert.equal((await row()).revision, 0);
+
+    // Amount, description and tags change in one save.
+    const saved = await post({ revision: '0', amount: '5.00', description: 'Ring', tags: 'Gift' });
+    assert.equal(saved.status, 303);
+    const after = await row();
+    assert.equal(after.amount_cents, 500);
+    assert.equal(after.original_amount_cents, 1900);
+    assert.equal(after.description, 'Ring');
+    const page = await (await app.get(path, app.session)).text();
+    assert.match(page, /payment-tag">Gift/);
+    assert.doesNotMatch(page, /payment-tag">Jewelry/);
+    assert.match(page, /Amount updated/);
+
+    // An invalid amount changes nothing and keeps what was typed.
+    const before = await row();
+    const bad = await post({
+      revision: String(before.revision),
+      amount: 'abc',
+      description: 'Nope',
+      tags: 'X',
+    });
+    assert.equal(bad.status, 422);
+    const badHtml = await bad.text();
+    assert.match(badHtml, /value="abc"/);
+    assert.match(badHtml, /value="Nope"/);
+    assert.deepEqual(await row(), before);
+
+    // A stale revision is refused for both parts.
+    const stale = await post({ revision: '0', amount: '9.00', description: 'Stale', tags: '' });
+    assert.equal(stale.status, 409);
+    assert.deepEqual(await row(), before);
+
+    // Saving without a change to the amount keeps the QR amount and original amount.
+    const same = await post({
+      revision: String(before.revision),
+      amount: '5.00',
+      description: 'Ring 2',
+      tags: 'Gift',
+    });
+    assert.equal(same.status, 303);
+    const unchanged = await row();
+    assert.equal(unchanged.amount_cents, 500);
+    assert.equal(unchanged.original_amount_cents, 1900);
+    assert.equal(unchanged.description, 'Ring 2');
+
+    // An amount sent for a payment that is no longer pending is refused.
+    await app.post(
+      `${path}/receive`,
+      { shop: app.shop, revision: String(unchanged.revision) },
+      app.session
+    );
+    const received = await row();
+    assert.equal(received.status, 'received');
+    const late = await post({
+      revision: String(received.revision),
+      amount: '1.00',
+      description: 'Late',
+      tags: '',
+    });
+    assert.equal(late.status, 409);
+    assert.deepEqual(await row(), received);
+    // Details alone still save on a confirmed payment.
+    const detailsOnly = await post({
+      revision: String(received.revision),
+      description: 'Paid',
+      tags: 'Gift',
+    });
+    assert.equal(detailsOnly.status, 303);
+    assert.equal((await row()).description, 'Paid');
+    assert.equal((await row()).amount_cents, 500);
+  }
+);

@@ -71,9 +71,10 @@ test.skipIf(!testDatabaseUrl)('shopkeeper completes a sale in a mobile browser',
     await page.getByRole('heading', { name: 'SGD 20.00' }).waitFor();
     await page.getByText('Weekend order', { exact: true }).waitFor();
     const editedUrl = page.url();
-    await page.getByText('Edit amount', { exact: true }).click();
+    // One form edits the amount and the details.
+    await page.getByText('Edit details', { exact: true }).click();
     await page.getByLabel('New amount (SGD)').fill('18.00');
-    await page.getByRole('button', { name: 'Save amount' }).click();
+    await page.getByRole('button', { name: 'Save details' }).click();
     await page.getByRole('heading', { name: 'SGD 18.00' }).waitFor();
     assert.equal(page.url(), editedUrl);
     await qr.evaluate((element) => (element as HTMLImageElement).decode());

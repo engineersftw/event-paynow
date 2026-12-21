@@ -112,6 +112,7 @@ function languageReturnPath(path: string) {
 const requestShop = (response: Response): Shop | undefined => response.locals.shop;
 class ShopChanged extends Error {}
 class ShopInactive extends ShopChanged {}
+class EditConflict extends Error {}
 
 function requestLocale(response: Response): Locale {
   return response.locals.locale;
@@ -958,25 +959,58 @@ export function createApp(
     const description = editDetails.description.trim() || null;
     const tags = parsePaymentTags(request.body?.tags);
     const copy = messages[requestLocale(response)];
+    // The amount belongs to the same form for a pending PayNow payment.
+    const amountInput = typeof request.body?.amount === 'string' ? request.body.amount : undefined;
+    if (
+      amountInput !== undefined &&
+      (payment.payment_method !== 'paynow' || payment.status !== 'pending')
+    ) {
+      return conflict(response, payment);
+    }
+    const amount = amountInput === undefined ? undefined : parseAmount(amountInput);
+    if (amountInput !== undefined && !amount) {
+      return showPayment(response.status(422), payment, {
+        error: copy.invalidAmount,
+        editAmount: amountInput,
+        editDetails,
+      });
+    }
     if (description && ([...description].length > 120 || description.includes('\0'))) {
       return showPayment(response.status(422), payment, {
         error: copy.invalidDescription,
+        ...(amountInput !== undefined && { editAmount: amountInput }),
         editDetails,
       });
     }
     if (!tags) {
-      return showPayment(response.status(422), payment, { error: copy.invalidTags, editDetails });
+      return showPayment(response.status(422), payment, {
+        error: copy.invalidTags,
+        ...(amountInput !== undefined && { editAmount: amountInput }),
+        editDetails,
+      });
     }
     try {
-      const updated = await writeInShop(response, (repo) =>
-        repo.editDetails(paymentScope(response), payment, description, tags)
-      );
-      if (updated) return response.redirect(303, `/payments/${payment.reference}`);
-      return conflict(response, await paymentFor(request, response));
+      // Amount and details change together or not at all.
+      await writeInShop(response, async (repo) => {
+        let current = payment;
+        if (amount && amount !== payment.amount_cents) {
+          const edited = await repo.editAmount(paymentScope(response), payment, amount);
+          if (!edited) throw new EditConflict();
+          current = edited;
+        }
+        if (!(await repo.editDetails(paymentScope(response), current, description, tags))) {
+          throw new EditConflict();
+        }
+      });
+      return response.redirect(303, `/payments/${payment.reference}`);
     } catch (error) {
+      if (error instanceof EditConflict) {
+        return conflict(response, await paymentFor(request, response));
+      }
       if (error instanceof ShopChanged) return shopError(response, error);
       return showPayment(response.status(503), payment, {
         error: copy.updateUnconfirmed,
+        ...(amountInput !== undefined && { editAmount: amountInput }),
         editDetails,
       });
     }
