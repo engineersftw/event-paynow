@@ -1063,7 +1063,7 @@ button:hover,.button:hover{background:#4d2068}
 .pending{background:#fff0ce;color:#735300}.received{background:#def3e6;color:#23563a}.total{font-size:clamp(2.1rem,9vw,3.5rem);margin:0 0 .45rem;font-variant-numeric:tabular-nums}
 .total span{font-size:.45em;letter-spacing:0}.reference{color:#645a70;font-size:.85rem;margin-bottom:.55rem}.reference strong{letter-spacing:.07em;color:#20172b}
 .description{overflow-wrap:anywhere;font-size:1.1rem}.recipient{font-size:1.3rem;font-weight:700;margin:.5rem 0 .25rem;overflow-wrap:anywhere}.payment-meta{margin:1rem 0 .5rem}.payment-meta p{margin-bottom:.4rem}
-.payment-edit{margin-top:1rem;text-align:left}.payment-edit summary{cursor:pointer;color:var(--accent)}.payment-edit form{margin-top:.75rem}
+.payment-edit{margin-top:1rem;text-align:left}.payment-edit summary{cursor:pointer;color:var(--accent)}.payment-edit form{margin:.75rem 0 1rem}
 .payment-links{display:flex;justify-content:space-between;gap:1rem;margin-top:1rem}.voided{background:#eee7f1;color:#55475c}
 .report-totals,.report-filters{display:flex;flex-wrap:wrap;gap:1rem;align-items:end}.report-totals div{flex:1 1 12rem;padding:1rem;background:#f6f3f8;border-radius:.65rem}.report-totals dd{font-size:1.5rem;font-weight:650;margin:0;font-variant-numeric:tabular-nums}
 .report-filters{margin-bottom:.55rem}.report-filters input[type=date],.report-filters select{min-height:2.85rem;margin:0;padding:.5rem;border:1px solid #a69ab2;border-radius:.65rem;background:#fff;color:inherit;font:inherit}
