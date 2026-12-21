@@ -33,6 +33,83 @@ async function signInPage(page: Page, origin: string, session: string) {
 }
 
 test.skipIf(!testDatabaseUrl)(
+  'checkout fills the content width with recent payments below at every viewport',
+  async (t) => {
+    const app = await setUpCheckout(t);
+    const browser = await chromium.launch();
+    try {
+      const page = await browser.newPage({ viewport: tablet });
+      page.setDefaultTimeout(5000);
+      await signInPage(page, app.origin, app.session);
+      await page.goto(app.origin);
+
+      const assertLayout = async (twoColumns: boolean) => {
+        const [sale, recent, fields, method] = await Promise.all(
+          ['.checkout', '.recent', '.checkout-fields', '.checkout-method'].map((selector) =>
+            page.locator(selector).boundingBox()
+          )
+        );
+        const content = await page.locator('main').evaluate((main) => {
+          const style = getComputedStyle(main);
+          const box = main.getBoundingClientRect();
+          return {
+            x: box.x + parseFloat(style.paddingLeft),
+            width: box.width - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
+          };
+        });
+        expect(sale!.x).toBeCloseTo(content.x, 1);
+        expect(sale!.width).toBeCloseTo(content.width, 1);
+        expect(recent!.x).toBe(sale!.x);
+        expect(recent!.width).toBe(sale!.width);
+        expect(recent!.y).toBeGreaterThanOrEqual(sale!.y + sale!.height);
+        if (twoColumns) {
+          expect(method!.x).toBeGreaterThan(fields!.x + fields!.width);
+          expect(method!.y).toBe(fields!.y);
+        } else {
+          expect(method!.x).toBe(fields!.x);
+          expect(method!.y).toBeGreaterThan(fields!.y + fields!.height);
+        }
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+          page.viewportSize()?.width
+        );
+      };
+
+      for (const viewport of [tablet, { width: 1440, height: 900 }, { width: 768, height: 900 }]) {
+        await page.setViewportSize(viewport);
+        await assertLayout(true);
+      }
+      await page.setViewportSize({ width: 767, height: 900 });
+      await assertLayout(false);
+      await page
+        .context()
+        .addCookies([{ name: 'pos_text_size', value: 'larger', url: app.origin }]);
+      await page.setViewportSize({ width: 320, height: 650 });
+      await page.reload();
+      expect(await page.locator('html').getAttribute('data-text')).toBe('larger');
+      await assertLayout(false);
+
+      const deactivate = await app.post(
+        '/store/status',
+        { shop: app.shop.id, active: 'no' },
+        app.session
+      );
+      expect(deactivate.status).toBe(303);
+      await page.setViewportSize(tablet);
+      await page.reload();
+      expect(await page.locator('.checkout').textContent()).toContain('This shop is inactive');
+      expect(await page.locator('.checkout-form').count()).toBe(0);
+      const sale = (await page.locator('.checkout').boundingBox())!;
+      const recent = (await page.locator('.recent').boundingBox())!;
+      expect(recent.x).toBe(sale.x);
+      expect(recent.width).toBe(sale.width);
+      expect(recent.y).toBeGreaterThanOrEqual(sale.y + sale.height);
+    } finally {
+      await browser.close();
+    }
+  }
+);
+
+test.skipIf(!testDatabaseUrl)(
   'checkout cards sit close to the header and the native toggle preserves a draft',
   async (t) => {
     const app = await setUpCheckout(t);
@@ -46,19 +123,25 @@ test.skipIf(!testDatabaseUrl)(
       page.setDefaultTimeout(5000);
       await signInPage(page, app.origin, app.session);
       await page.goto(app.origin);
-      const [header, sale, recent] = await Promise.all(
-        ['header', '.checkout', '.recent'].map((selector) => page.locator(selector).boundingBox())
+      const [header, sale] = await Promise.all(
+        ['header', '.checkout'].map((selector) => page.locator(selector).boundingBox())
       );
       const gap = sale!.y - header!.y - header!.height;
       expect(gap).toBeGreaterThanOrEqual(0);
       expect(gap).toBeLessThanOrEqual(16);
-      expect(recent!.y).toBe(sale!.y);
       const headerToggle = page.locator('.checkout-header-toggle');
       const amount = page.locator('#amount');
       const description = page.locator('#description');
       const submission = page.locator('[name=submission]');
       const submissionId = await submission.inputValue();
       const expandedAmount = (await amount.boundingBox())!.y;
+      await amount.focus();
+      for (const selector of ['#description', '#method-paynow', '.checkout .primary']) {
+        await page.keyboard.press('Tab');
+        expect(
+          await page.locator(selector).evaluate((field) => field === document.activeElement)
+        ).toBe(true);
+      }
       await amount.fill('23.50');
       await description.fill('Walk-in sale');
       await page.locator('label[for=method-cash]').tap();
@@ -86,6 +169,9 @@ test.skipIf(!testDatabaseUrl)(
       await languageMenu.tap();
       await page.getByRole('button', { name: '简体中文' }).tap();
       expect(await headerToggle.ariaSnapshot()).toContain('隐藏页眉');
+      expect(await page.getByLabel('金额', { exact: true }).count()).toBe(1);
+      expect(await page.getByLabel('备注（选填）', { exact: true }).count()).toBe(1);
+      expect(await page.getByRole('group', { name: '付款方式' }).count()).toBe(1);
       await headerToggle.press('Space');
       expect(await headerToggle.ariaSnapshot()).toContain('显示页眉');
       await headerToggle.tap();
