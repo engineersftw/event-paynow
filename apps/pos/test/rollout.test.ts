@@ -148,10 +148,52 @@ test.skipIf(!testDatabaseUrl)(
       );
       assert.equal(sale.status, 303);
       assert.equal((await admin.query('SELECT 1 FROM payments')).rowCount, 1);
+      const reference = sale.headers.get('location')!.split('/').at(-1)!;
+      const tag = randomUUID();
+      await runtime.query('INSERT INTO shop_tags VALUES ($1, $2, $3, $4)', [
+        shop,
+        tag,
+        'tea',
+        'Tea',
+      ]);
+      await runtime.query('INSERT INTO payment_tags VALUES ($1, $2, $3)', [shop, reference, tag]);
+      const operator = await repo.account('https://identity.example', 'rollout-shared');
+      const secondShop = await repo.createShop(operator, {
+        display_name: 'Temporary shop',
+        proxy_type: 'mobile',
+        proxy_value: '+6591234567',
+      });
+      const otherTag = randomUUID();
+      await runtime.query('INSERT INTO shop_tags VALUES ($1, $2, $3, $4)', [
+        secondShop.id,
+        otherTag,
+        'tea',
+        'Tea',
+      ]);
+      await assert.rejects(
+        runtime.query('INSERT INTO payment_tags VALUES ($1, $2, $3)', [shop, reference, otherTag]),
+        { constraint: 'payment_tags_tag_fkey' }
+      );
+      await assert.rejects(
+        runtime.query('INSERT INTO payment_tags VALUES ($1, $2, $3)', [
+          secondShop.id,
+          reference,
+          otherTag,
+        ]),
+        { constraint: 'payment_tags_payment_fkey' }
+      );
       const reset = await app.post('/store/reset', { shop, confirm: 'Rollout shop' }, session);
       assert.equal(reset.status, 303);
       assert.equal((await admin.query('SELECT 1 FROM payments')).rowCount, 0);
+      assert.equal((await runtime.query('SELECT 1 FROM payment_tags')).rowCount, 0);
+      assert.equal(
+        (await runtime.query('SELECT 1 FROM shop_tags WHERE shop_id = $1', [shop])).rowCount,
+        1
+      );
 
+      await admin.query('DELETE FROM shop_tags WHERE shop_id = $1', [secondShop.id]);
+      await admin.query('DELETE FROM shop_members WHERE shop_id = $1', [secondShop.id]);
+      await admin.query('DELETE FROM stores WHERE id = $1', [secondShop.id]);
       const other = await repo.account('https://identity.example', 'rollout-other');
       await admin.query('INSERT INTO shop_members (shop_id, account_id) VALUES ($1, $2)', [
         shop,

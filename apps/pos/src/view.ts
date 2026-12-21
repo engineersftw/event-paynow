@@ -4,6 +4,7 @@ import { posIcon, posLogo, posPreview } from './brand';
 import { initializeCounterNavigation } from './counter-navigation';
 import { type CounterReply, counterViewHeader, counterViewVersion } from './counter-view';
 import { type Locale, languageNames, languageShort, messages } from './locale';
+import { normalizeTagKey, type PaymentDetailsDraft } from './payment-tags';
 import {
   type ReportQuery,
   reportAmount,
@@ -18,6 +19,7 @@ import type { Member, Payment, Person, Shop, Store } from './repository';
 import { createSaleCalculator } from './sale-calculator';
 import { initializeSaleCalculator } from './sale-calculator-dialog';
 import type { PaymentMethod } from './schema';
+import { mountTagPickers } from './tag-picker';
 import { textSizes } from './text-size';
 import { currentViewContext } from './view-context';
 
@@ -64,9 +66,12 @@ const checkoutHeaderScript = `
 // Serving the nonce-authorized client as a versioned asset keeps it out of each view response.
 export const counterScript = `${checkoutHeaderScript}
 (() => {
-  const mountCalculator = () => (${initializeSaleCalculator.toString()})(${createSaleCalculator.toString()}, ${MAX_CENTS});
-  mountCalculator();
-  (${initializeCounterNavigation.toString()})(mountCalculator, ${JSON.stringify(counterViewHeader)}, ${JSON.stringify(counterViewVersion)});
+  const mountControls = () => {
+    (${initializeSaleCalculator.toString()})(${createSaleCalculator.toString()}, ${MAX_CENTS});
+    (${mountTagPickers.toString()})(${normalizeTagKey.toString()});
+  };
+  mountControls();
+  (${initializeCounterNavigation.toString()})(mountControls, ${JSON.stringify(counterViewHeader)}, ${JSON.stringify(counterViewVersion)});
 })();
 `;
 export const counterScriptPath = `/counter.${createHash('sha256').update(counterScript).digest('hex').slice(0, 16)}.js`;
@@ -438,11 +443,32 @@ ${shopField(shop)}
   );
 }
 
+function tagBadges(tags?: string[]) {
+  return tags?.length
+    ? `<span class="payment-tags">${tags.map((tag) => `<span class="payment-tag">${escapeHtml(tag)}</span>`).join('')}</span>`
+    : '';
+}
+
+function tagPicker(copy: (typeof messages)[Locale], value: string, shop?: Shop) {
+  return `<details class="tag-picker"${value ? ' open' : ''}><summary>${copy.tags}</summary>
+<div data-tag-picker data-shop="${escapeHtml(shop?.id ?? '')}" data-create="${escapeHtml(copy.tagCreate)}" data-remove="${escapeHtml(copy.tagRemove)}" data-invalid="${escapeHtml(copy.invalidTags)}">
+<div data-tag-fallback><label for="payment-tags">${copy.tags}</label>
+<textarea id="payment-tags" name="tags" rows="2" aria-describedby="payment-tags-help">${escapeHtml(value)}</textarea>
+<p id="payment-tags-help" class="muted">${copy.tagsHelp}</p></div>
+<div data-tag-enhanced hidden>
+<div class="tag-options" data-tag-chips></div>
+<label for="tag-search">${copy.tagSearch}</label>
+<input id="tag-search" type="text" autocomplete="off" aria-controls="tag-choices">
+<div class="tag-options" id="tag-choices" data-tag-choices aria-label="${copy.tags}"></div>
+<p role="status" data-tag-message></p>
+</div></div></details>`;
+}
+
 function recentPayments(locale: Locale, payments: Payment[]) {
   const copy = messages[locale];
   const rows = payments.map(
     (payment) => `<li><a href="/payments/${escapeHtml(payment.reference)}">
-<span><strong>SGD ${formatCents(payment.amount_cents)}</strong>${payment.description ? `<small class="description">${escapeHtml(payment.description)}</small>` : ''}<small>${copy.paymentMethods[payment.payment_method]} · ${escapeHtml(payment.reference)} · ${timestamp[locale].format(payment.created_at)}</small></span>
+<span><strong>SGD ${formatCents(payment.amount_cents)}</strong>${payment.description ? `<small class="description">${escapeHtml(payment.description)}</small>` : ''}<small>${copy.paymentMethods[payment.payment_method]} · ${escapeHtml(payment.reference)} · ${timestamp[locale].format(payment.created_at)}</small>${tagBadges(payment.tags)}</span>
 <span class="badge ${payment.status}">${copy[payment.status]}</span>
 </a></li>`
   );
@@ -536,6 +562,7 @@ export function checkoutPage(
   {
     amount = '',
     description = '',
+    tags = '',
     error,
     paymentMethod = 'paynow',
     shop,
@@ -544,6 +571,7 @@ export function checkoutPage(
     shop?: Shop | undefined;
     amount?: string;
     description?: string;
+    tags?: string;
     error?: string;
     paymentMethod?: PaymentMethod;
     fragment?: boolean;
@@ -571,6 +599,7 @@ ${shopField(shop)}
 <label for="description">${copy.description}</label>
 <input id="description" name="description" value="${escapeHtml(description)}" aria-describedby="description-limit">
 <p id="description-limit" class="muted">${copy.descriptionHelp}</p>
+${tagPicker(copy, tags, shop)}
 </div>
 <fieldset class="checkout-method">
 <legend>${copy.paymentMethod}</legend>
@@ -599,7 +628,13 @@ const timestamp: Record<Locale, Intl.DateTimeFormat> = {
   'zh-Hans-SG': new Intl.DateTimeFormat('zh-Hans-SG', timestampOptions),
 };
 
-export function reportPage(locale: Locale, shop: Shop, query: ReportQuery, report: ShopReport) {
+export function reportPage(
+  locale: Locale,
+  shop: Shop,
+  query: ReportQuery,
+  report: ShopReport,
+  tagChoices: { id: string; label: string }[]
+) {
   const copy = messages[locale];
   const { size, status, sort, direction } = query;
   const current = report.page;
@@ -636,7 +671,7 @@ export function reportPage(locale: Locale, shop: Shop, query: ReportQuery, repor
     const label = statuses[row.status === 'received' ? 'confirmed' : row.status];
     return `<tr><td>${time(row.created_at)}</td><td><a href="/payments/${row.reference}">${row.reference}</a></td>
 <td class="description">${escapeHtml(row.description ?? '')}</td><td class="report-money">${formatCents(row.amount_cents)}</td>
-<td><span class="badge ${row.status}">${label}</span></td><td>${row.received_at ? time(row.received_at) : '—'}</td>${(['created', 'confirmed', 'voided'] as const).map((role) => `<td>${escapeHtml(reportPerson(row, role, true, copy.unnamedShopkeeper) ?? '—')}</td>`).join('')}<td>${copy.paymentMethods[row.payment_method]}</td></tr>`;
+<td><span class="badge ${row.status}">${label}</span></td><td>${row.received_at ? time(row.received_at) : '—'}</td>${(['created', 'confirmed', 'voided'] as const).map((role) => `<td>${escapeHtml(reportPerson(row, role, true, copy.unnamedShopkeeper) ?? '—')}</td>`).join('')}<td>${copy.paymentMethods[row.payment_method]}</td><td>${tagBadges(row.tags)}</td></tr>`;
   });
   const option = (value: string | number, label: string | number, selected: boolean) =>
     `<option value="${value}"${selected ? ' selected' : ''}>${label}</option>`;
@@ -655,13 +690,20 @@ ${shopField(shop)}<input type="hidden" name="sort" value="${sort}"><input type="
 <div><label for="report-to">${copy.reportTo}</label><input id="report-to" type="date" name="to" value="${query.to}" aria-describedby="report-date-help" required></div>
 <div><label for="report-status">${copy.reportStatus}</label><select id="report-status" name="status">${reportStatuses.map((value) => option(value, statuses[value], value === status)).join('')}</select></div>
 <div><label for="report-size">${copy.reportSize}</label><select id="report-size" name="size">${reportPageSizes.map((value) => option(value, value, value === size)).join('')}</select></div>
+${
+  tagChoices.length
+    ? `<details class="report-tag-filter"${query.tags?.length ? ' open' : ''}>
+<summary>${copy.reportTags}${query.tags?.length ? ` (${query.tags.length})` : ''}</summary>
+<div>${tagChoices.map(({ id, label }) => `<label><input type="checkbox" name="tag" value="${escapeHtml(id)}"${query.tags?.includes(id) ? ' checked' : ''}>${escapeHtml(label)}</label>`).join('')}</div></details>`
+    : ''
+}
 <button>${copy.reportApply}</button></form>
 <div class="report-actions"><p id="report-date-help" class="muted">${copy.reportDateHelp}</p>
 <a href="${escapeHtml(reportPath(shop.id, query, true))}">${copy.reportDownload}</a></div>
 ${
   rows.length
     ? `<div class="report-table" role="region" aria-labelledby="report-title" tabindex="0"><table>
-<thead><tr>${billed}${reference}<th scope="col">${copy.reportDescription}</th>${amount}${statusHeader}${confirmed}<th scope="col">${copy.createdBy}</th><th scope="col">${copy.reportConfirmedBy}</th><th scope="col">${copy.voidedBy}</th><th scope="col">${copy.paymentMethod}</th></tr></thead>
+<thead><tr>${billed}${reference}<th scope="col">${copy.reportDescription}</th>${amount}${statusHeader}${confirmed}<th scope="col">${copy.createdBy}</th><th scope="col">${copy.reportConfirmedBy}</th><th scope="col">${copy.voidedBy}</th><th scope="col">${copy.paymentMethod}</th><th scope="col">${copy.reportTags}</th></tr></thead>
 <tbody>${rows.join('')}</tbody></table></div>`
     : `<p>${copy.reportEmpty}</p>`
 }
@@ -686,6 +728,7 @@ export function paymentPage(
   {
     error,
     editAmount,
+    editDetails,
     qrImage,
     shop,
     people,
@@ -696,6 +739,7 @@ export function paymentPage(
     people?: Map<string, Person> | undefined;
     error?: string;
     editAmount?: string;
+    editDetails?: PaymentDetailsDraft;
     qrImage?: string | undefined;
     nonce?: string | undefined;
     fragment?: boolean;
@@ -721,6 +765,17 @@ export function paymentPage(
 <p class="reference">${copy.paymentMethod} · <strong>${copy.paymentMethods[payment.payment_method]}</strong></p>
 <p class="reference">${copy.reference} <strong>${reference}</strong></p></div>`;
   const revision = `<input type="hidden" name="revision" value="${payment.revision}">${shopField(shop)}`;
+  const detailsEditor =
+    !frozen && payment.status !== 'voided'
+      ? `<details class="payment-edit"${editDetails ? ' open' : ''}>
+<summary>${copy.editDetails}</summary>
+<form method="post" action="/payments/${reference}/details">${revision}
+<label for="edit-description">${copy.description}</label>
+<input id="edit-description" name="description" value="${escapeHtml(editDetails?.description ?? payment.description ?? '')}">
+${tagPicker(copy, editDetails?.tags ?? payment.tags?.join('\n') ?? '', shop)}
+<button>${copy.saveDetails}</button>
+</form></details>`
+      : '';
   const qrSource = qrImage ?? `/payments/${payment.reference}/qr.png?revision=${payment.revision}`;
   const receivedOn =
     payment.payment_method === 'cash'
@@ -735,6 +790,7 @@ export function paymentPage(
 <div class="store-name">${escapeHtml(payment.merchant_name)}</div>
 <h1 class="total"><span>SGD</span> ${amount}</h1>
 ${payment.description ? `<p class="description">${escapeHtml(payment.description)}</p>` : ''}
+${tagBadges(payment.tags)}
 ${error ? `<p class="error" role="alert">${escapeHtml(error)}</p>` : ''}
 ${
   active
@@ -761,6 +817,7 @@ ${
 <a class="button primary" href="/">${copy.newSale}</a>`
 }`
 }
+${detailsEditor}
 </section>`,
     `/payments/${payment.reference}`,
     shop,
@@ -933,6 +990,17 @@ button:hover,.button:hover{background:#4d2068}
 .amount-field:focus-within{outline:3px solid #9f6bbe;outline-offset:2px}
 .amount-field span{font-size:.9rem;font-weight:650;color:#645a70}.amount-field input:not([type=checkbox]){border:0;margin:0;outline:0;font-size:clamp(2rem,8vw,3.35rem);font-weight:625;letter-spacing:-.05em;padding:.45rem 0;min-width:0}
 .primary{width:100%}.payment{text-align:center}.payment-qr{display:block;margin:1rem auto;width:min(100%,304px);height:auto;padding:.55rem;border:1px solid var(--line);border-radius:1rem;background:white}
+.report-tag-filter{align-self:center}
+.report-tag-filter div{max-height:12rem;overflow:auto}.report-tag-filter label{display:flex;gap:.4rem;align-items:baseline;overflow-wrap:anywhere}
+.tag-picker{margin-block:.5rem;text-align:start}
+.tag-picker textarea{inline-size:100%;font:inherit;padding:.5rem;border:1px solid var(--line);border-radius:.5rem}
+.tag-picker input:not([type=checkbox]){margin-block-end:.45rem}
+.tag-picker [data-tag-choices]{max-height:11rem;overflow:auto}
+.tag-picker [data-tag-message]{margin:0;color:#962139}
+.tag-options,.payment-tags{display:flex;flex-wrap:wrap;gap:.25rem}
+.tag-options{margin-block:.25rem}.tag-options button,.payment-tag{padding:.3rem .55rem;background:#f3edf7;color:var(--accent);border-radius:.55rem;overflow-wrap:anywhere}
+.tag-options button{max-inline-size:100%;min-height:44px}.tag-options button:is(:hover,:active){background:var(--accent);color:white}
+.payment-tags{margin-block:.3rem}.payment .payment-tags{justify-content:center}.payment-tag{font-size:.8rem}
 .checkout-method{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem;min-inline-size:0;margin:0;padding:0;border:0}
 .checkout-method legend{font-weight:600;margin-bottom:.5rem}
 .checkout-method input[type=radio]{position:absolute;inline-size:1px;block-size:1px;opacity:0;margin:0;padding:0}

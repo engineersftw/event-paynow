@@ -16,6 +16,7 @@ export type ReportQuery = {
   direction: 'asc' | 'desc';
   page: number;
   size: PageSize;
+  tags?: string[];
 };
 
 export type ReportRow = Pick<
@@ -27,6 +28,7 @@ export type ReportRow = Pick<
   | 'created_at'
   | 'received_at'
   | 'payment_method'
+  | 'tags'
 > & {
   // Account ids plus the stored profile of each person, null when nobody is recorded.
   created_by: string | null;
@@ -89,6 +91,9 @@ export function parseReportQuery(
   const sort = option(reportSorts, input.sort, 'billed');
   const direction = option(['asc', 'desc'] as const, input.direction, 'desc');
   const size = reportPageSizes.find((choice) => String(choice) === (input.size ?? '100'));
+  const tags = input.tag === undefined ? [] : Array.isArray(input.tag) ? input.tag : [input.tag];
+  const tagId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+  if (!tags.every((tag): tag is string => typeof tag === 'string' && tagId.test(tag))) return;
   const page = input.page === undefined ? '1' : input.page;
   if (
     !calendarDate(from) ||
@@ -103,7 +108,16 @@ export function parseReportQuery(
   ) {
     return undefined;
   }
-  return { from, to, status, sort, direction, size, page: Number(page) };
+  return {
+    from,
+    to,
+    status,
+    sort,
+    direction,
+    size,
+    page: Number(page),
+    ...(tags.length && { tags: [...new Set(tags)] }),
+  };
 }
 
 export function reportPath(shop: string, query: ReportQuery, csv = false) {
@@ -115,6 +129,7 @@ export function reportPath(shop: string, query: ReportQuery, csv = false) {
     sort: query.sort,
     direction: query.direction,
   });
+  for (const tag of query.tags ?? []) params.append('tag', tag);
   if (!csv) {
     params.set('size', String(query.size));
     params.set('page', String(query.page));

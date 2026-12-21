@@ -137,6 +137,7 @@ test.skipIf(!testDatabaseUrl)(
         payment_method: 'paynow',
         // Sales made before the recipient name existed keep none.
         recipient_name: null,
+        submitted_details: null,
       }))
     );
     await expect(

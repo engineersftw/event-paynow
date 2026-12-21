@@ -5,6 +5,7 @@ import {
   foreignKey,
   index,
   integer,
+  jsonb,
   pgTable,
   primaryKey,
   text,
@@ -12,6 +13,8 @@ import {
   unique,
   uuid,
 } from 'drizzle-orm/pg-core';
+
+import type { SubmittedDetails } from './payment-tags';
 
 export const accounts = pgTable(
   'accounts',
@@ -135,6 +138,7 @@ export const payments = pgTable(
     amountCents: integer('amount_cents').notNull(),
     originalAmountCents: integer('original_amount_cents'),
     description: text('description'),
+    submittedDetails: jsonb('submitted_details').$type<SubmittedDetails>(),
     revision: integer('revision').notNull().default(0),
     merchantName: text('merchant_name').notNull(),
     recipientName: text('recipient_name'),
@@ -176,6 +180,7 @@ export const payments = pgTable(
       foreignColumns: [stores.id],
       name: 'payments_shop_id_fkey',
     }),
+    unique('payments_shop_reference_key').on(table.shopId, table.reference),
     unique('payments_shop_id_submission_id_key').on(table.shopId, table.submissionId),
     unique('payments_owner_id_submission_id_key').on(table.ownerId, table.submissionId),
     index('payments_shop_recent').on(
@@ -219,5 +224,45 @@ export const payments = pgTable(
         OR (${table.status} = 'voided' AND ${table.receivedAt} IS NULL
           AND ${table.receivedBy} IS NULL AND ${table.voidedAt} IS NOT NULL)`
     ),
+  ]
+);
+
+export const shopTags = pgTable(
+  'shop_tags',
+  {
+    shopId: uuid('shop_id')
+      .notNull()
+      .references(() => stores.id),
+    id: uuid('id').notNull(),
+    key: text('key').notNull(),
+    label: text('label').notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.shopId, table.id] }),
+    unique('shop_tags_shop_key').on(table.shopId, table.key),
+    check('shop_tags_label_length', sql`length(${table.label}) BETWEEN 1 AND 40`),
+  ]
+);
+
+export const paymentTags = pgTable(
+  'payment_tags',
+  {
+    shopId: uuid('shop_id').notNull(),
+    reference: text('reference').notNull(),
+    tagId: uuid('tag_id').notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.shopId, table.reference, table.tagId] }),
+    foreignKey({
+      columns: [table.shopId, table.reference],
+      foreignColumns: [payments.shopId, payments.reference],
+      name: 'payment_tags_payment_fkey',
+    }).onDelete('cascade'),
+    foreignKey({
+      columns: [table.shopId, table.tagId],
+      foreignColumns: [shopTags.shopId, shopTags.id],
+      name: 'payment_tags_tag_fkey',
+    }),
+    index('payment_tags_by_tag').on(table.shopId, table.tagId, table.reference),
   ]
 );

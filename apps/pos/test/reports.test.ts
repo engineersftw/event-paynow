@@ -14,7 +14,7 @@ const store = {
 const issuer = 'https://identity.example';
 const dates = 'from=2026-07-06&to=2026-07-06';
 const csvHeader =
-  'reference,description,amount_sgd,status,billed_at,confirmed_at,created_by,confirmed_by,voided_by,payment_method\r\n';
+  'reference,description,amount_sgd,status,billed_at,confirmed_at,created_by,confirmed_by,voided_by,payment_method,tags\r\n';
 
 test.skipIf(!testDatabaseUrl)(
   'reports and CSV include Cash and PayNow using the existing totals and status filters',
@@ -66,8 +66,8 @@ test.skipIf(!testDatabaseUrl)(
     const exportUrl = url.replace('/reports?', '/reports.csv?');
     const csv = await (await app.get(exportUrl, session)).text();
     assert.ok(csv.startsWith(csvHeader));
-    assert.match(csv, /,Cash order,7\.50,confirmed,[^\r\n]+,cash\r\n/);
-    assert.match(csv, /,QR order,12\.50,pending,[^\r\n]+,paynow\r\n/);
+    assert.match(csv, /,Cash order,7\.50,confirmed,[^\r\n]+,cash,\r\n/);
+    assert.match(csv, /,QR order,12\.50,pending,[^\r\n]+,paynow,\r\n/);
     const cashCsv = await (await app.get(`${exportUrl}&status=confirmed`, session)).text();
     assert.match(cashCsv, /Cash order/);
     assert.doesNotMatch(cashCsv, /QR order|Other shop sale/);

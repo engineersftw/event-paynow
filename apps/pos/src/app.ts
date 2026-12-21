@@ -7,6 +7,7 @@ import { posIcon, posLogo, posPreview } from './brand';
 import { type CounterReply, counterViewHeader, counterViewVersion } from './counter-view';
 import type { IdentityProvider } from './identity';
 import { isLocale, type Locale, localeFromPreference, messages } from './locale';
+import { normalizeTagKey, type PaymentDetailsDraft, parsePaymentTags } from './payment-tags';
 import { parseReportQuery, reportPath } from './report';
 import { reportCsvHeader, reportCsvRow } from './report-csv';
 import type { Payment, Person, PosRepository, Shop } from './repository';
@@ -93,8 +94,9 @@ function formValue(request: Request, field: string): string {
 
 function languageReturnPath(path: string) {
   if (path.startsWith('/reports?')) {
-    const params = Object.fromEntries(new URLSearchParams(path.slice('/reports?'.length)));
-    const query = parseReportQuery(params);
+    const search = new URLSearchParams(path.slice('/reports?'.length));
+    const params = Object.fromEntries(search);
+    const query = parseReportQuery({ ...params, tag: search.getAll('tag') });
     if (params.shop && uuidPattern.test(params.shop) && query) {
       return reportPath(params.shop, query);
     }
@@ -142,7 +144,12 @@ async function paymentQrPng(payload: string) {
 async function sendPaymentPage(
   response: Response,
   payment: Payment,
-  options?: { error?: string; editAmount?: string; people?: Map<string, Person> }
+  options?: {
+    error?: string;
+    editAmount?: string;
+    editDetails?: PaymentDetailsDraft;
+    people?: Map<string, Person>;
+  }
 ) {
   let qrImage: string | undefined;
   const nonce = checkoutNonce(response);
@@ -372,6 +379,18 @@ export function createApp(
       );
   });
 
+  app.get('/payment-tags', async (request, response) => {
+    const shop = requestShop(response);
+    if (sharedShops && (!shop || request.query.shop !== shop.id || !shop.is_active)) {
+      return response.sendStatus(404);
+    }
+    const query = request.query.q;
+    if (typeof query !== 'string' || [...query].length > 80) return response.sendStatus(400);
+    return response.json(
+      await repository.tagSuggestions(paymentScope(response), normalizeTagKey(query))
+    );
+  });
+
   app.get('/profile', (_request, response) => {
     response.send(profilePage(requestLocale(response), requestShop(response)));
   });
@@ -379,15 +398,16 @@ export function createApp(
   async function showPayment(
     response: Response,
     payment: Payment,
-    options?: { error?: string; editAmount?: string }
+    options?: { error?: string; editAmount?: string; editDetails?: PaymentDetailsDraft }
   ) {
     const ids = [payment.created_by, payment.received_by, payment.voided_by].filter(
       (id): id is string => !!id
     );
-    return sendPaymentPage(response, payment, {
-      ...options,
-      people: await repository.actors(ids),
-    });
+    const [people, tags] = await Promise.all([
+      repository.actors(ids),
+      repository.paymentTagLabels(payment),
+    ]);
+    return sendPaymentPage(response, { ...payment, tags }, { ...options, people });
   }
 
   const shopError = (response: Response, error?: unknown) =>
@@ -453,9 +473,12 @@ export function createApp(
       const locale = requestLocale(response);
       const query = parseReportQuery(request.query);
       if (!query) return requestError(response, 400, messages[locale].reportInvalid, true);
-      const report = await repository.report(response.locals.sessionToken, shop.id, query);
+      const [report, tags] = await Promise.all([
+        repository.report(response.locals.sessionToken, shop.id, query),
+        repository.reportTagChoices(response.locals.sessionToken, shop.id),
+      ]);
       if (!report) return reportShopChanged(response);
-      return response.send(reportPage(locale, shop, query, report));
+      return response.send(reportPage(locale, shop, query, report, tags));
     });
 
     app.get('/reports.csv', async (request, response) => {
@@ -756,6 +779,8 @@ export function createApp(
       const amount = parseAmount(input);
       const descriptionInput = formValue(request, 'description');
       const description = descriptionInput.trim() || null;
+      const tagsInput = formValue(request, 'tags');
+      const tags = parsePaymentTags(request.body?.tags);
       const submission = formValue(request, 'submission');
       const redisplay = (status: number, error: string, formSubmission = submission) => {
         const html = checkoutPage(
@@ -767,6 +792,7 @@ export function createApp(
           {
             amount: input,
             description: descriptionInput,
+            tags: tagsInput,
             error,
             paymentMethod,
             shop,
@@ -785,10 +811,11 @@ export function createApp(
       if (description && ([...description].length > 120 || description.includes('\0'))) {
         return redisplay(422, copy.invalidDescription);
       }
+      if (!tags) return redisplay(422, copy.invalidTags);
       let payment: Awaited<ReturnType<PosRepository['issue']>>;
       try {
         payment = await writeInShop(response, (repo) =>
-          repo.issue(paymentScope(response), submission, amount, description, paymentMethod)
+          repo.issue(paymentScope(response), submission, amount, description, paymentMethod, tags)
         );
       } catch (error) {
         if (error instanceof ShopChanged) return shopError(response, error);
@@ -798,7 +825,11 @@ export function createApp(
       if (
         payment.payment_method !== paymentMethod ||
         (payment.original_amount_cents ?? payment.amount_cents) !== amount ||
-        payment.description !== description
+        (payment.submitted_details
+          ? payment.submitted_details.description
+          : payment.description) !== description ||
+        JSON.stringify(payment.submitted_details?.tags ?? []) !==
+          JSON.stringify(tags.map((tag) => tag.key))
       ) {
         return redisplay(409, copy.saleConflict);
       }
@@ -907,6 +938,48 @@ export function createApp(
     const revision = request.query.revision;
     if (revision !== undefined && revision !== String(payment.revision)) return notFound(response);
     return response.type('png').send(await paymentQrPng(payment.payload));
+  });
+
+  app.post('/payments/:reference/details', async (request, response) => {
+    if (!matchesShop(request, response)) return shopError(response);
+    if (inactive(response)) return shopError(response, new ShopInactive());
+    const payment = await paymentFor(request, response);
+    if (!payment) return notFound(response);
+    if (
+      payment.status === 'voided' ||
+      formValue(request, 'revision') !== String(payment.revision)
+    ) {
+      return conflict(response, payment);
+    }
+    const editDetails = {
+      description: formValue(request, 'description'),
+      tags: formValue(request, 'tags'),
+    };
+    const description = editDetails.description.trim() || null;
+    const tags = parsePaymentTags(request.body?.tags);
+    const copy = messages[requestLocale(response)];
+    if (description && ([...description].length > 120 || description.includes('\0'))) {
+      return showPayment(response.status(422), payment, {
+        error: copy.invalidDescription,
+        editDetails,
+      });
+    }
+    if (!tags) {
+      return showPayment(response.status(422), payment, { error: copy.invalidTags, editDetails });
+    }
+    try {
+      const updated = await writeInShop(response, (repo) =>
+        repo.editDetails(paymentScope(response), payment, description, tags)
+      );
+      if (updated) return response.redirect(303, `/payments/${payment.reference}`);
+      return conflict(response, await paymentFor(request, response));
+    } catch (error) {
+      if (error instanceof ShopChanged) return shopError(response, error);
+      return showPayment(response.status(503), payment, {
+        error: copy.updateUnconfirmed,
+        editDetails,
+      });
+    }
   });
 
   app.post('/payments/:reference/amount', async (request, response) => {

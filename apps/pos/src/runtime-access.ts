@@ -8,6 +8,8 @@ const tableGrants = [
   { privileges: ['INSERT', 'UPDATE'], tables: ['accounts', 'stores', 'payments'] },
   { privileges: ['INSERT', 'DELETE'], tables: ['login_attempts', 'sessions'] },
   { privileges: ['SELECT', 'INSERT'], tables: ['shop_members', 'shop_invitations'] },
+  { privileges: ['SELECT', 'INSERT'], tables: ['shop_tags', 'payment_tags'] },
+  { privileges: ['DELETE'], tables: ['payment_tags'] },
   // Reset sales deletes a shop's payments; leaving or removing a shopkeeper deletes a membership.
   { privileges: ['DELETE'], tables: ['payments', 'shop_members'] },
 ];

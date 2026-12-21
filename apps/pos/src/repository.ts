@@ -6,6 +6,7 @@ import {
   truncateAnsi,
 } from '@event-paynow/paynow-qr';
 import type { Pool, PoolClient } from 'pg';
+import type { PaymentTag, SubmittedDetails } from './payment-tags';
 import type { ReportQuery, ReportRow, ShopReport } from './report';
 import type { PaymentMethod } from './schema';
 
@@ -35,6 +36,8 @@ export type Payment = {
   amount_cents: number;
   original_amount_cents: number | null;
   description: string | null;
+  submitted_details: SubmittedDetails | null;
+  tags?: string[];
   revision: number;
   merchant_name: string;
   recipient_name: string | null;
@@ -55,7 +58,11 @@ export type LoginAttempt = { state: string; nonce: string; verifier: string };
 
 const hash = (token: string) => createHash('sha256').update(token).digest('hex');
 
-const reportColumns = `p.reference, p.description, p.amount_cents, p.status, p.created_at, p.received_at, p.payment_method,
+const paymentTagLabelsSql = `ARRAY(SELECT t.label FROM payment_tags pt JOIN shop_tags t
+  ON t.shop_id = pt.shop_id AND t.id = pt.tag_id
+  WHERE pt.shop_id = p.shop_id AND pt.reference = p.reference ORDER BY t.key)`;
+
+const reportColumns = `p.reference, p.description, p.amount_cents, p.status, p.created_at, p.received_at, p.payment_method, ${paymentTagLabelsSql} AS tags,
   p.created_by, ca.name AS created_by_name, ca.email AS created_by_email,
   p.received_by AS confirmed_by, ra.name AS confirmed_by_name, ra.email AS confirmed_by_email,
   p.voided_by, va.name AS voided_by_name, va.email AS voided_by_email`;
@@ -67,7 +74,9 @@ const reportShop = `SELECT s.active_shop_id AS shop_id FROM sessions s
   WHERE s.token_hash = $1 AND s.active_shop_id = $2 AND s.expires_at > now()`;
 const reportRange = `p.created_at >= ($3::date::timestamp AT TIME ZONE 'Asia/Singapore')
   AND p.created_at < (($4::date + 1)::timestamp AT TIME ZONE 'Asia/Singapore')`;
-const reportStatus = '($5::text IS NULL OR p.status = $5)';
+const reportFilter = `($5::text IS NULL OR p.status = $5)
+  AND (cardinality($6::uuid[]) = 0 OR EXISTS (SELECT 1 FROM payment_tags pt
+    WHERE pt.shop_id = p.shop_id AND pt.reference = p.reference AND pt.tag_id = ANY($6::uuid[])))`;
 const reportSortColumn = {
   billed: 'created_at',
   reference: 'reference',
@@ -86,7 +95,14 @@ function reportOrder(query: ReportQuery, alias = 'p') {
 
 function reportParameters(token: string, shop: string, query: ReportQuery) {
   const status = query.status === 'confirmed' ? 'received' : query.status;
-  return [hash(token), shop, query.from, query.to, status === 'all' ? null : status];
+  return [
+    hash(token),
+    shop,
+    query.from,
+    query.to,
+    status === 'all' ? null : status,
+    query.tags ?? [],
+  ];
 }
 
 function paymentPayload(store: Store, reference: string, amountCents: number) {
@@ -433,11 +449,31 @@ export class PosRepository {
     return rows[0];
   }
 
+  async tagSuggestions(scope: Scope, query: string) {
+    const shop = typeof scope === 'string' ? '(SELECT id FROM stores WHERE owner_id = $1)' : '$1';
+    const { rows } = await this.db.query<{ label: string }>(
+      `SELECT label FROM shop_tags WHERE shop_id = ${shop}
+        AND strpos(key, $2) > 0 ORDER BY (key = $2) DESC, key LIMIT 12`,
+      [scopeId(scope), query]
+    );
+    return rows.map((row) => row.label);
+  }
+
   async recent(scope: Scope) {
     const { rows } = await this.db.query<Payment>(
-      `SELECT * FROM payments WHERE ${scopeColumn(scope)} = $1 AND status IN ('pending', 'received')
-       ORDER BY created_at DESC, reference DESC LIMIT 20`,
+      `SELECT p.*, ${paymentTagLabelsSql} AS tags FROM payments p
+       WHERE p.${scopeColumn(scope)} = $1 AND p.status IN ('pending', 'received')
+       ORDER BY p.created_at DESC, p.reference DESC LIMIT 20`,
       [scopeId(scope)]
+    );
+    return rows;
+  }
+
+  async reportTagChoices(token: string, shop: string) {
+    const { rows } = await this.db.query<{ id: string; label: string }>(
+      `SELECT t.id, t.label FROM shop_tags t JOIN (${reportShop}) authorized USING (shop_id)
+       ORDER BY t.key`,
+      [hash(token), shop]
     );
     return rows;
   }
@@ -457,18 +493,18 @@ export class PosRepository {
        CROSS JOIN LATERAL (
          SELECT coalesce(sum(p.amount_cents) FILTER (WHERE p.status IN ('pending', 'received')), 0) AS billed,
                 coalesce(sum(p.amount_cents) FILTER (WHERE p.status = 'received'), 0) AS confirmed,
-                count(*) FILTER (WHERE ${reportStatus}) AS matching_count
+                count(*) FILTER (WHERE ${reportFilter}) AS matching_count
          FROM payments p WHERE p.shop_id = authorized.shop_id AND ${reportRange}
        ) totals
        CROSS JOIN LATERAL (
-         SELECT least($6::integer, greatest((totals.matching_count - 1) / $7::integer + 1, 1))::integer AS page
+         SELECT least($7::integer, greatest((totals.matching_count - 1) / $8::integer + 1, 1))::integer AS page
        ) paging
        LEFT JOIN LATERAL (
          SELECT ${reportColumns}
          FROM payments p ${reportPeople}
-         WHERE p.shop_id = authorized.shop_id AND ${reportRange} AND ${reportStatus}
+         WHERE p.shop_id = authorized.shop_id AND ${reportRange} AND ${reportFilter}
          ORDER BY ${reportOrder(query)}
-         LIMIT $7 OFFSET ((paging.page::bigint - 1) * $7)
+         LIMIT $8 OFFSET ((paging.page::bigint - 1) * $8)
        ) result ON true ORDER BY ${reportOrder(query, 'result')}`,
       [...reportParameters(token, shop, query), query.page, query.size]
     );
@@ -502,7 +538,7 @@ export class PosRepository {
          SELECT ${reportColumns} FROM payments p
          JOIN (${reportShop}) authorized ON authorized.shop_id = p.shop_id
          ${reportPeople}
-         WHERE ${reportRange} AND ${reportStatus}
+         WHERE ${reportRange} AND ${reportFilter}
          ORDER BY ${reportOrder(query)}`,
         parameters
       );
@@ -522,13 +558,35 @@ export class PosRepository {
     }
   }
 
+  private async insertTagLinks(payment: Payment, tags: PaymentTag[]) {
+    if (!tags.length) return;
+    const keys = tags.map((tag) => tag.key);
+    await this.db.query(
+      `INSERT INTO shop_tags (shop_id, id, key, label)
+       SELECT $1, id, key, label FROM unnest($2::uuid[], $3::text[], $4::text[]) AS tag(id, key, label)
+       ORDER BY key ON CONFLICT (shop_id, key) DO NOTHING`,
+      [payment.shop_id, tags.map(() => randomUUID()), keys, tags.map((tag) => tag.label)]
+    );
+    await this.db.query(
+      `INSERT INTO payment_tags (shop_id, reference, tag_id)
+       SELECT shop_id, $2, id FROM shop_tags WHERE shop_id = $1 AND key = ANY($3::text[])`,
+      [payment.shop_id, payment.reference, keys]
+    );
+  }
+
   async issue(
     scope: Scope,
     submission: string,
     amount: number,
     description: string | null = null,
-    paymentMethod: PaymentMethod = 'paynow'
-  ) {
+    paymentMethod: PaymentMethod = 'paynow',
+    tags: PaymentTag[] = []
+  ): Promise<Payment | undefined> {
+    if (tags.length && this.db === this.pool) {
+      return this.transaction((repo) =>
+        repo.issue(scope, submission, amount, description, paymentMethod, tags)
+      );
+    }
     const store =
       typeof scope === 'string'
         ? await this.store(scope)
@@ -541,10 +599,10 @@ export class PosRepository {
         `INSERT INTO payments
           (reference, ${scopeColumn(scope)}, submission_id, amount_cents, merchant_name, proxy_type,
            proxy_value, payload, description, created_by, payment_method, recipient_name, status,
-           received_at, received_by)
+           received_at, received_by, submitted_details)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $13, $12,
                  CASE WHEN $11 = 'cash' THEN now() END,
-                 CASE WHEN $11 = 'cash' THEN $10::uuid END)
+                 CASE WHEN $11 = 'cash' THEN $10::uuid END, $14)
          ON CONFLICT DO NOTHING RETURNING *`,
         [
           ref,
@@ -560,9 +618,13 @@ export class PosRepository {
           paymentMethod,
           paymentMethod === 'cash' ? 'received' : 'pending',
           store.recipient_name ?? null,
+          JSON.stringify({ description, tags: tags.map((tag) => tag.key) }),
         ]
       );
-      if (rows[0]) return rows[0];
+      if (rows[0]) {
+        await this.insertTagLinks(rows[0], tags);
+        return rows[0];
+      }
       const original = await this.db.query<Payment>(
         `SELECT * FROM payments WHERE ${scopeColumn(scope)} = $1 AND submission_id = $2`,
         [scopeId(scope), submission]
@@ -570,6 +632,43 @@ export class PosRepository {
       if (original.rows[0]) return original.rows[0];
     }
     throw new Error('Unable to reserve a payment reference.');
+  }
+
+  async paymentTagLabels(payment: Payment) {
+    const { rows } = await this.db.query<{ label: string }>(
+      `SELECT t.label FROM payment_tags pt JOIN shop_tags t
+         ON t.shop_id = pt.shop_id AND t.id = pt.tag_id
+       WHERE pt.shop_id = $1 AND pt.reference = $2 ORDER BY t.key`,
+      [payment.shop_id, payment.reference]
+    );
+    return rows.map((row) => row.label);
+  }
+
+  async editDetails(
+    scope: Scope,
+    payment: Payment,
+    description: string | null,
+    tags: PaymentTag[]
+  ): Promise<Payment | undefined> {
+    if (this.db === this.pool) {
+      return this.transaction((repo) => repo.editDetails(scope, payment, description, tags));
+    }
+    const { rows } = await this.db.query<Payment>(
+      `UPDATE payments
+       SET submitted_details = COALESCE(submitted_details, jsonb_build_object('description', description, 'tags', '[]'::jsonb)),
+           description = $4, revision = revision + 1
+       WHERE ${scopeColumn(scope)} = $1 AND reference = $2 AND revision = $3
+         AND status IN ('pending', 'received') RETURNING *`,
+      [scopeId(scope), payment.reference, payment.revision, description]
+    );
+    const updated = rows[0];
+    if (!updated) return;
+    await this.db.query('DELETE FROM payment_tags WHERE shop_id = $1 AND reference = $2', [
+      updated.shop_id,
+      updated.reference,
+    ]);
+    await this.insertTagLinks(updated, tags);
+    return updated;
   }
 
   async editAmount(scope: Scope, payment: Payment, amount: number) {
