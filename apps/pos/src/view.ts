@@ -846,7 +846,8 @@ button,.button{display:inline-flex;align-items:center;justify-content:center;min
 .sale-calculator::backdrop{background:#20172b80}
 .calculator-display{background:#f6f3f8;border-radius:.65rem;padding:.5rem .7rem;text-align:end;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .calculator-display span,.calculator-display output{display:block}.calculator-display output{font-weight:700}
-.calculator-display [data-entry]{min-height:1.5em;white-space:nowrap;overflow:hidden;display:flex;justify-content:flex-end}
+.calculator-display [data-entry],.calculator-display output{height:1.5em;line-height:1.5em;overflow:hidden;white-space:nowrap}
+.calculator-display [data-entry]{display:flex;justify-content:flex-end}
 .calculator-status-slot{display:grid;margin:.45rem 0}
 .calculator-status-slot>*{grid-area:1/1;margin:0}
 .calculator-status{color:#962139;font-size:.8rem}
