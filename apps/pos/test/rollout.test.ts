@@ -160,6 +160,56 @@ test.skipIf(!testDatabaseUrl)(
       const removal = await app.post(`/store/members/${other}/remove`, { shop }, session);
       assert.equal(removal.status, 303);
       assert.equal((await admin.query('SELECT 1 FROM shop_members')).rowCount, 1);
+
+      // Every other write and read route also works with the restricted login.
+      const issue = async (extra: Record<string, string> = {}) =>
+        (
+          await app.post(
+            '/payments',
+            { shop, submission: randomUUID(), amount: '6.00', ...extra },
+            session
+          )
+        ).headers.get('location')!;
+      const edited = await issue();
+      assert.equal(
+        (await app.post(`${edited}/amount`, { shop, revision: '0', amount: '7.00' }, session))
+          .status,
+        303
+      );
+      assert.equal(
+        (await app.post(`${edited}/receive`, { shop, revision: '1' }, session)).status,
+        303
+      );
+      const voided = await issue();
+      assert.equal(
+        (await app.post(`${voided}/void`, { shop, revision: '0' }, session)).status,
+        303
+      );
+      const cash = await app.post(
+        '/payments/checkout',
+        { shop, submission: randomUUID(), amount: '2.00', payment_method: 'cash' },
+        session
+      );
+      assert.equal(cash.status, 303);
+      assert.equal((await app.post('/store/status', { shop, active: 'no' }, session)).status, 303);
+      assert.equal((await app.post('/store/status', { shop, active: 'yes' }, session)).status, 303);
+      assert.equal(
+        (await app.post('/store', { ...store, name: 'Renamed shop', shop }, session)).status,
+        303
+      );
+      assert.equal(
+        (await app.post('/shops/new', { ...store, name: 'Second' }, session)).status,
+        303
+      );
+      assert.equal((await app.post('/shops/select', { shop }, session)).status, 303);
+      const today = new Date().toISOString().slice(0, 10);
+      const range = `from=${today}&to=${today}`;
+      assert.equal((await app.get(`/reports?shop=${shop}&${range}`, session)).status, 200);
+      const csv = await app.get(`/reports.csv?shop=${shop}&${range}`, session);
+      assert.equal(csv.status, 200);
+      assert.match(await csv.text(), /reference,description/);
+      assert.equal((await app.get('/store', session)).status, 200);
+      assert.equal((await app.get('/profile', session)).status, 200);
     } finally {
       await runtime.end();
     }

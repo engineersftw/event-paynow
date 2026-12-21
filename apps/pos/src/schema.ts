@@ -70,12 +70,19 @@ export const stores = pgTable(
     proxyValue: text('proxy_value').notNull(),
     isActive: boolean('is_active').notNull().default(true),
     recipientName: text('recipient_name'),
+    lastResetAt: timestamp('last_reset_at', { withTimezone: true }),
+    lastResetBy: uuid('last_reset_by'),
   },
   (table) => [
     foreignKey({
       columns: [table.ownerId],
       foreignColumns: [accounts.id],
       name: 'stores_owner_id_fkey',
+    }),
+    foreignKey({
+      columns: [table.lastResetBy],
+      foreignColumns: [accounts.id],
+      name: 'stores_last_reset_by_fkey',
     }),
     unique('stores_owner_id_key').on(table.ownerId),
     check('stores_display_name_check', sql`length(trim(${table.displayName})) BETWEEN 1 AND 80`),

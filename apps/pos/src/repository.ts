@@ -374,10 +374,23 @@ export class PosRepository {
     return rows[0]?.is_active === true;
   }
 
-  /** Deletes every payment of the shop. Callers confirm with the shopkeeper first. */
-  async resetSales(shop: string) {
+  /** Deletes every payment of the shop and records who did it. Callers confirm first. */
+  async resetSales(shop: string, actor: string) {
     const { rowCount } = await this.db.query('DELETE FROM payments WHERE shop_id = $1', [shop]);
+    await this.db.query(
+      'UPDATE stores SET last_reset_at = now(), last_reset_by = $2 WHERE id = $1',
+      [shop, actor]
+    );
     return rowCount ?? 0;
+  }
+
+  async lastReset(shop: string) {
+    const { rows } = await this.db.query<Person & { at: Date | null }>(
+      `SELECT s.last_reset_at AS at, a.name, a.email
+       FROM stores s LEFT JOIN accounts a ON a.id = s.last_reset_by WHERE s.id = $1`,
+      [shop]
+    );
+    return rows[0]?.at ? { at: rows[0].at, name: rows[0].name, email: rows[0].email } : undefined;
   }
 
   async paymentShop(account: string, reference: string) {

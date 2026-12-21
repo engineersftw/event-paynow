@@ -531,7 +531,7 @@ export function createApp(
           .status(422)
           .send(resetSalesPage(locale, shop, messages[locale].resetMismatch));
       }
-      await writeInShop(response, (repo) => repo.resetSales(shop.id), true);
+      await writeInShop(response, (repo) => repo.resetSales(shop.id, response.locals.owner), true);
       return response.redirect(303, '/store');
     });
     app.get('/invite', async (request, response) => {
@@ -624,7 +624,11 @@ export function createApp(
         shop,
         false,
         sharedShops && shop
-          ? { members: await repository.members(shop.id), you: response.locals.owner }
+          ? {
+              members: await repository.members(shop.id),
+              you: response.locals.owner,
+              reset: await repository.lastReset(shop.id),
+            }
           : undefined
       )
     );
