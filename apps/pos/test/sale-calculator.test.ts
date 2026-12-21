@@ -1,0 +1,145 @@
+import { type Browser, chromium, type Page } from 'playwright';
+import { expect, type TestContext, test } from 'vitest';
+import { PosRepository } from '../src/repository';
+import { testDatabase, testDatabaseUrl } from './database';
+import { httpApp } from './http';
+
+async function setup(t: TestContext) {
+  const pool = await testDatabase(t);
+  const app = await httpApp(t, new PosRepository(pool), undefined, true);
+  const session = await app.signIn('calculator-owner');
+  const shop = await app.post(
+    '/shops/new',
+    { name: 'Counter', proxy: '91234567', registered: 'yes', recipient: 'Counter' },
+    session
+  );
+  expect(shop.status).toBe(303);
+  const browser = await chromium.launch();
+  t.onTestFinished(() => browser.close());
+  async function openCheckout(options: Parameters<Browser['newPage']>[0]) {
+    const page = await browser.newPage(options);
+    page.setDefaultTimeout(5000);
+    await page
+      .context()
+      .addCookies([
+        { name: 'pos_session', value: session.slice('pos_session='.length), url: app.origin },
+      ]);
+    await page.goto(app.origin);
+    return page;
+  }
+  return { app, openCheckout, pool };
+}
+
+async function enter(page: Page, keys: string) {
+  for (const key of keys) await page.keyboard.press(key);
+}
+
+test.skipIf(!testDatabaseUrl)(
+  'calculator is touch and keyboard accessible on narrow checkout',
+  async (t) => {
+    const { app, openCheckout } = await setup(t);
+    const page = await openCheckout({ viewport: { width: 320, height: 600 }, hasTouch: true });
+    await page.context().addCookies([
+      { name: 'pos_text_size', value: 'larger', url: app.origin },
+      { name: 'pos_locale', value: 'zh-Hans-SG', url: app.origin },
+    ]);
+    await page.reload();
+    const opener = page.getByRole('button', { name: '计算器' });
+    await opener.tap();
+    const dialog = page.getByRole('dialog', { name: '计算器' });
+    expect(await dialog.isVisible()).toBe(true);
+    expect(await dialog.evaluate((el) => el.matches(':modal'))).toBe(true);
+    expect(await page.locator('html').getAttribute('data-text')).toBe('larger');
+    expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+    await page.locator('#amount').evaluate((el: HTMLElement) => el.focus());
+    expect(await dialog.evaluate((el) => el.contains(document.activeElement))).toBe(true);
+    await dialog.getByRole('button', { name: '4', exact: true }).tap();
+    await dialog.getByRole('button', { name: '乘', exact: true }).tap();
+    await enter(page, '3.75=');
+    expect(await dialog.locator('output').textContent()).toBe('SGD 15.00');
+    expect(await dialog.getByRole('button', { name: '应用金额' }).isEnabled()).toBe(true);
+    await page.keyboard.press('Escape');
+    expect(await dialog.isVisible()).toBe(false);
+
+    const manual = await openCheckout({ javaScriptEnabled: false });
+    expect(await manual.locator('#open-sale-calculator').isVisible()).toBe(false);
+    await manual.getByLabel('Amount', { exact: true }).fill('3.50');
+    expect(await manual.locator('#amount').inputValue()).toBe('3.50');
+  }
+);
+
+test.skipIf(!testDatabaseUrl)(
+  'apply updates only Amount and the normal PayNow and Cash actions save it',
+  async (t) => {
+    const { app, openCheckout, pool } = await setup(t);
+    const page = await openCheckout({ viewport: { width: 1024, height: 600 } });
+    const opener = page.getByRole('button', { name: 'Calculator' });
+    const dialog = page.getByRole('dialog', { name: 'Calculator' });
+    const amount = page.getByLabel('Amount', { exact: true });
+    const description = page.getByLabel('Description (optional)', { exact: true });
+    const apply = dialog.getByRole('button', { name: 'Apply amount' });
+
+    await amount.fill('4.25');
+    for (const close of ['Cancel', 'Escape']) {
+      await opener.click();
+      expect(await apply.isEnabled()).toBe(false);
+      await enter(page, '1/0');
+      expect(await apply.isEnabled()).toBe(false);
+      expect(
+        await dialog.getByRole('status').filter({ hasText: 'Cannot divide by zero' }).count()
+      ).toBe(1);
+      if (close === 'Cancel') await dialog.getByRole('button', { name: close }).click();
+      else await page.keyboard.press(close);
+      expect(await dialog.isVisible()).toBe(false);
+      expect(await amount.inputValue()).toBe('4.25');
+      await expect.poll(() => opener.evaluate((el) => el === document.activeElement)).toBe(true);
+    }
+
+    const sales = [
+      {
+        method: 'paynow',
+        keys: '4.80+2.35+1.10',
+        amount: '8.25',
+        cents: 825,
+        action: 'Generate PayNow QR',
+      },
+      { method: 'cash', keys: '1.01/2', amount: '0.51', cents: 51, action: 'Record cash received' },
+    ] as const;
+    for (const [index, sale] of sales.entries()) {
+      const draft = `Counter sale ${index + 1}`;
+      await description.fill(draft);
+      await page.locator(`label[for=method-${sale.method}]`).click();
+      const submission = page.locator('[name=submission]');
+      const id = await submission.inputValue();
+      await opener.click();
+      await enter(page, sale.keys);
+      expect(await dialog.locator('output').textContent()).toBe(`SGD ${sale.amount}`);
+      await apply.click();
+      expect(await dialog.isVisible()).toBe(false);
+      expect(await amount.inputValue()).toBe(sale.amount);
+      expect(await description.inputValue()).toBe(draft);
+      expect(await page.locator(`#method-${sale.method}`).isChecked()).toBe(true);
+      expect(await submission.inputValue()).toBe(id);
+      await expect.poll(() => opener.evaluate((el) => el === document.activeElement)).toBe(true);
+      expect(page.url()).toBe(`${app.origin}/`);
+      expect((await pool.query('SELECT reference FROM payments')).rowCount).toBe(index);
+      await page.getByRole('button', { name: sale.action }).click();
+      const path = new URL(page.url()).pathname;
+      expect(path).toMatch(/^\/payments\/[A-Z2-7]{10}$/);
+      const saved = await pool.query(
+        'SELECT amount_cents, payment_method, description, status FROM payments WHERE reference = $1',
+        [path.split('/').at(-1)]
+      );
+      expect(saved.rows).toEqual([
+        {
+          amount_cents: sale.cents,
+          payment_method: sale.method,
+          description: draft,
+          status: sale.method === 'cash' ? 'received' : 'pending',
+        },
+      ]);
+      if (index + 1 < sales.length) await page.goto(app.origin);
+    }
+  }
+);

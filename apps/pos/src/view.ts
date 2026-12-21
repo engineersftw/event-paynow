@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { formatCents } from '@event-paynow/paynow-qr';
+import { formatCents, MAX_CENTS } from '@event-paynow/paynow-qr';
 import { posIcon, posLogo, posPreview } from './brand';
 import { type Locale, languageNames, languageShort, messages } from './locale';
 import {
@@ -13,6 +13,8 @@ import {
   type ShopReport,
 } from './report';
 import type { Member, Payment, Person, Shop, Store } from './repository';
+import { createSaleCalculator } from './sale-calculator';
+import { initializeSaleCalculator } from './sale-calculator-dialog';
 import type { PaymentMethod } from './schema';
 import { textSizes } from './text-size';
 import { currentViewContext } from './view-context';
@@ -31,6 +33,15 @@ const swapIcon =
   '<svg class="icon" viewBox="0 0 24 24"  fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M7 4 3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7"/></svg>';
 const profileIcon =
   '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20v-2a7 7 0 0 1 14 0v2"/></svg>';
+
+const calculatorIcon =
+  '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M8 7h8M8 12h1m6 0h1m-8 5h1m6 0h1"/></svg>';
+
+const checkoutCalculatorScript = `
+document.addEventListener('DOMContentLoaded', () => {
+  (${initializeSaleCalculator.toString()})(${createSaleCalculator.toString()}, ${MAX_CENTS});
+});
+`;
 
 const checkoutHeaderScript = `
 (() => {
@@ -161,7 +172,7 @@ ${
 <form class="language-switch" method="post" action="/language" aria-label="${copy.language}">
 <input type="hidden" name="returnTo" value="${escapeHtml(returnTo)}">${languageButtons}
 </form></details>${signedIn ? `<a href="/profile" class="profile-link" aria-label="${copy.profile}"${returnTo === '/profile' ? ' aria-current="page"' : ''}>${profileIcon}</a>` : ''}</div></div>
-${checkoutNonce ? `</details><script nonce="${escapeHtml(checkoutNonce)}">${checkoutHeaderScript}</script>` : ''}</header><main${checkoutNonce ? ' class="checkout-main"' : ''}>${content}</main></body></html>`;
+${checkoutNonce ? `</details><script nonce="${escapeHtml(checkoutNonce)}">${checkoutHeaderScript}${checkoutCalculatorScript}</script>` : ''}</header><main${checkoutNonce ? ' class="checkout-main"' : ''}>${content}</main></body></html>`;
 }
 
 export function profilePage(locale: Locale, shop?: Shop) {
@@ -424,6 +435,47 @@ function recentPayments(locale: Locale, payments: Payment[]) {
 ${rows.length ? `<ul>${rows.join('')}</ul>` : `<p class="muted">${copy.noPayments}</p>`}</aside>`;
 }
 
+function saleCalculatorDialog(copy: (typeof messages)[Locale]) {
+  const labels = copy.calculator;
+  const keys = [
+    ['7', '7', '7'],
+    ['8', '8', '8'],
+    ['9', '9', '9'],
+    ['/', '÷', labels.divide],
+    ['4', '4', '4'],
+    ['5', '5', '5'],
+    ['6', '6', '6'],
+    ['*', '×', labels.multiply],
+    ['1', '1', '1'],
+    ['2', '2', '2'],
+    ['3', '3', '3'],
+    ['-', '−', labels.subtract],
+    ['0', '0', '0'],
+    ['.', '.', labels.decimal],
+    ['=', '=', labels.equals],
+    ['+', '+', labels.add],
+  ];
+  return `<dialog id="sale-calculator" class="sale-calculator" aria-labelledby="sale-calculator-title">
+<h2 id="sale-calculator-title" tabindex="-1" autofocus>${labels.title}</h2>
+<div class="calculator-display">
+<span data-entry aria-hidden="true"></span>
+<output data-preview aria-label="${labels.payable}">—</output>
+</div>
+<p class="calculator-status" role="status" data-status data-range="${escapeHtml(copy.invalidAmount)}" data-divide-by-zero="${escapeHtml(labels.divideByZero)}" data-too-large="${escapeHtml(labels.tooLarge)}"></p>
+<div class="calculator-keys" role="group" aria-label="${labels.keypad}">
+${keys.map(([key, symbol, name]) => `<button type="button" data-key="${key}" aria-label="${name}">${symbol}</button>`).join('')}
+</div>
+<div class="calculator-edits">
+<button type="button" data-key="clear">${labels.clear}</button>
+<button type="button" data-key="backspace" aria-label="${labels.backspace}">⌫</button>
+</div>
+<div class="calculator-actions">
+<button type="button" data-cancel>${copy.cancel}</button>
+<button type="button" data-apply disabled>${labels.apply}</button>
+</div>
+</dialog>`;
+}
+
 export function checkoutPage(
   locale: Locale,
   store: Store,
@@ -461,7 +513,8 @@ ${shopField(shop)}
 <input type="hidden" name="submission" value="${escapeHtml(submission)}">
 <div class="checkout-fields">
 <label for="amount">${copy.amount}</label>
-<div class="amount-field"><span>SGD</span><input id="amount" name="amount" inputmode="decimal" autocomplete="off" maxlength="12" placeholder="0.00" required value="${escapeHtml(amount)}"></div>
+<div class="checkout-amount"><div class="amount-field"><span>SGD</span><input id="amount" name="amount" inputmode="decimal" autocomplete="off" maxlength="12" placeholder="0.00" required value="${escapeHtml(amount)}"></div>
+<button type="button" id="open-sale-calculator" aria-label="${copy.calculator.title}" title="${copy.calculator.title}" aria-haspopup="dialog" hidden>${calculatorIcon}</button></div>
 <label for="description">${copy.description}</label>
 <input id="description" name="description" value="${escapeHtml(description)}" aria-describedby="description-limit">
 <p id="description-limit" class="muted">${copy.descriptionHelp}</p>
@@ -474,7 +527,7 @@ ${shopField(shop)}
 <label for="method-cash">${copy.paymentMethods.cash}</label>
 <button class="primary"><span class="submit-paynow">${copy.generate}</span><span class="submit-cash">${copy.recordCash}</span></button>
 </fieldset>
-</form></section>${payments ? recentPayments(locale, payments) : ''}</div>`
+</form>${saleCalculatorDialog(copy)}</section>${payments ? recentPayments(locale, payments) : ''}</div>`
 }`,
     true,
     '/',
@@ -782,6 +835,21 @@ button,.button{display:inline-flex;align-items:center;justify-content:center;min
   .checkout-header .account-nav{grid-row:3}
 }
 .amount-field{display:flex;align-items:center;border:1px solid #a69ab2;border-radius:.8rem;padding:0 1rem;margin-bottom:1.15rem;gap:.6rem}
+.checkout-amount{display:flex;align-items:center;gap:.45rem;margin-bottom:1.15rem}
+.checkout-amount .amount-field{flex:1;min-inline-size:0;margin-bottom:0}
+#open-sale-calculator{flex:none;min-inline-size:44px;min-block-size:44px;padding:.4rem;color:var(--accent);background:#f3edf7;border:1px solid var(--line)}
+#open-sale-calculator[hidden]{display:none}
+.sale-calculator{width:min(calc(100% - 1rem),24rem);max-width:none;max-height:calc(100% - 1rem);overflow-y:auto;border:1px solid var(--line);border-radius:1rem;background:white;color:inherit;padding:clamp(.75rem,3vw,1.25rem)}
+.sale-calculator::backdrop{background:#20172b80}
+.calculator-display{background:#f6f3f8;border-radius:.65rem;padding:.5rem .7rem;text-align:end;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.calculator-display span,.calculator-display output{display:block}.calculator-display output{font-weight:700}
+.calculator-status{margin:.45rem 0;color:#962139;font-size:.8rem}.calculator-status:empty{display:none}
+.calculator-keys,.calculator-edits,.calculator-actions{display:grid;gap:.35rem;margin-top:.5rem}
+.calculator-keys{grid-template-columns:repeat(4,minmax(0,1fr))}
+.calculator-edits,.calculator-actions{grid-template-columns:repeat(2,minmax(0,1fr))}
+.sale-calculator button{min-width:0;min-height:44px;padding:.35rem;overflow-wrap:anywhere}
+.calculator-keys button,.calculator-edits button,.calculator-actions button[data-cancel]{background:#f3edf7;color:var(--accent)}
+.calculator-actions button:disabled{opacity:.55;cursor:default}
 .amount-field:focus-within{outline:3px solid #9f6bbe;outline-offset:2px}
 .amount-field span{font-size:.9rem;font-weight:650;color:#645a70}.amount-field input:not([type=checkbox]){border:0;margin:0;outline:0;font-size:clamp(2rem,8vw,3.35rem);font-weight:625;letter-spacing:-.05em;padding:.45rem 0;min-width:0}
 .primary{width:100%}.payment{text-align:center}.payment-qr{display:block;margin:1rem auto;width:min(100%,304px);height:auto;padding:.55rem;border:1px solid var(--line);border-radius:1rem;background:white}
