@@ -953,7 +953,7 @@ header:has(>.checkout-header:not([open]))+.checkout-main .payment :is(.store-nam
 .checkout-header[open] .checkout-header-toggle{position:absolute;inset-inline-end:.4rem;inset-block-start:50%;transform:translateY(-50%);border:1px solid var(--line);border-radius:.65rem}
 .checkout-header[open] .checkout-header-chevron{transform:rotate(225deg);margin-block: .25rem 0}
 h1,h2,p{margin:0 0 1rem}h1{font-size:clamp(1.7rem,4vw,2.7rem);line-height:1.12;letter-spacing:-.04em}h2{font-size:1.1rem;letter-spacing:-.015em}
-a{color:var(--accent)}a:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid #9f6bbe;outline-offset:3px}
+[tabindex='-1']:focus{outline:none}a{color:var(--accent)}a:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid #9f6bbe;outline-offset:3px}
 .card{background:#fff;border:1px solid var(--line);border-radius:1.4rem;padding:clamp(1.25rem,4vw,2.5rem);min-width:0}
 .checkout{padding-block:1rem}
 .landing{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);max-width:66rem;margin:clamp(.4rem,4vh,2rem) auto 0;border:1px solid var(--line);border-radius:1.65rem;overflow:hidden;background:#fff}

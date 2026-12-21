@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { chromium } from 'playwright';
 import { test } from 'vitest';
 import { PosRepository } from '../src/repository';
+import { stylesheet } from '../src/view';
 import { testDatabase, testDatabaseUrl } from './database';
 import { httpApp } from './http';
 
@@ -297,3 +298,9 @@ test.skipIf(!testDatabaseUrl)(
     assert.equal((await row()).amount_cents, 500);
   }
 );
+
+test('a heading focused by script shows no focus ring', async () => {
+  // Safari draws a ring on headings that script focuses (tabindex -1); Chromium does not, so
+  // the rule itself is what we can check.
+  assert.match(stylesheet, /\[tabindex='-1'\]:focus\{outline:none\}/);
+});
