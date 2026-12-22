@@ -286,7 +286,7 @@ export function createApp(
       );
       response.set('Referrer-Policy', 'no-referrer');
       response.send(
-        inviteLandingPage(requestLocale(response), nonce, !!cookie(request, inviteCookie))
+        inviteLandingPage(requestLocale(response), origin, nonce, !!cookie(request, inviteCookie))
       );
     });
     app.post('/invite/open', (request, response) => {

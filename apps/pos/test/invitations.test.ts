@@ -107,7 +107,15 @@ test.skipIf(!testDatabaseUrl)(
       assert.equal((await app.get(`/invite/open?token=${value}`)).status, 200);
     }
     assert.equal((await repo.invitation(colleague, value))?.member, false);
-    assert.equal((await app.get('/invite/open?token=short', second)).status, 200);
+    // The preview's canonical address (no token) must carry the tags too, as some crawlers follow it.
+    for (const bare of ['/invite/open', '/invite/open?token=short']) {
+      const html = await (await app.get(bare, second)).text();
+      assert.match(
+        html,
+        /property="og:title" content="You are invited to join a shop · PayNow POS"/
+      );
+      assert.match(html, /<link rel="canonical" href="[^"?#]+\/invite\/open">/);
+    }
     assert.equal(
       (await app.post('/invite/open', { token: value }, second, 'https://outside.test')).status,
       403
