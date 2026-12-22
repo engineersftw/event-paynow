@@ -283,6 +283,45 @@ test.skipIf(!testDatabaseUrl)(
     expect(rows.map((row) => row.split(',')[0])).toEqual(tagged.sort());
     const encoded = JSON.stringify(['=Promo', label]).replaceAll('"', '""');
     expect(rows[0]).toContain(`,cash,"${encoded}"`);
+    const pageTwo = `${reportPath}&page=2`;
+    const malay = `${session}; pos_locale=ms-SG`;
+    const tamil = `${session}; pos_locale=ta-SG`;
+    const switchToTamil = await app.post(
+      '/language',
+      { locale: 'ta-SG', returnTo: pageTwo },
+      malay
+    );
+    const redirected = new URL(switchToTamil.headers.get('location')!, app.origin);
+    const original = new URL(pageTwo, app.origin);
+    expect(redirected.pathname).toBe(original.pathname);
+    for (const key of new Set(original.searchParams.keys())) {
+      expect(redirected.searchParams.getAll(key)).toEqual(original.searchParams.getAll(key));
+    }
+    expect(redirected.searchParams.get('from')).toBe(redirected.searchParams.get('to'));
+    for (const [locale, cookie, pageLabel] of [
+      ['ms-SG', malay, 'Halaman 2 daripada 2'],
+      ['ta-SG', tamil, '2 பக்கங்களில் 2'],
+    ] as const) {
+      const report = await (await app.get(pageTwo, cookie)).text();
+      expect(report).toContain(pageLabel);
+      expect(report).toContain('SGD 28.50');
+      expect(report).toContain('飲料, &quot;tea&quot;');
+      expect(report.match(/href="\/payments\/[A-Z2-7]{10}"/g)).toEqual(
+        second.match(/href="\/payments\/[A-Z2-7]{10}"/g)
+      );
+      for (const tag of tags) expect(report).toContain(`name="tag" value="${tag}" checked`);
+      const date = new Date(report.match(/<time datetime="([^"]+)"/)?.[1] ?? '');
+      expect(report).toContain(
+        new Intl.DateTimeFormat(locale, {
+          dateStyle: 'medium',
+          timeStyle: 'short',
+          timeZone: 'Asia/Singapore',
+        }).format(date)
+      );
+      expect(
+        await (await app.get(pageTwo.replace('/reports?', '/reports.csv?'), cookie)).text()
+      ).toBe(csv);
+    }
     const noTag = await (await app.get(`/reports.csv?shop=${shop.id}`, session)).text();
     expect(noTag).toContain('Untagged');
     expect(noTag).toMatch(/,cash,\r\n/);

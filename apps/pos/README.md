@@ -9,7 +9,7 @@ Open the POS home page to see how counter checkout works, then choose **Continue
 
 Select the **Profile** icon in the header to see your Google display name or sign out. With an active shared shop, select its name to return to checkout. On a narrow landscape screen, scroll the header horizontally to reach the remaining links.
 
-Select **English** or **简体中文** in the header before or after signing in. English is the default. The POS remembers your choice in the same browser across visits and sign-in sessions.
+Select **English**, **简体中文**, **Bahasa Melayu** or **தமிழ்** in the header before or after signing in. English is the default. The POS remembers your choice in the same browser across visits and sign-in sessions.
 
 Use the **A** button in the header, before or after signing in, to make all text **Large** (125%) or **Extra large** (150%). Standard follows your browser's own font-size setting and is the default. The POS remembers the size in the same browser, like the language, and does not store it on the server or against your account, so another browser or device starts at Standard. The payment QR keeps its size.
 

@@ -376,6 +376,8 @@ test.skipIf(!testDatabaseUrl)(
       [390, 'standard', 'en-SG'],
       [320, 'larger', 'en-SG'],
       [320, 'larger', 'zh-Hans-SG'],
+      [320, 'larger', 'ms-SG'],
+      [320, 'larger', 'ta-SG'],
     ] as const) {
       const label = `${width}px ${text} ${locale}`;
       const page = await openCheckout({ viewport: { width, height: 800 }, hasTouch: true });
