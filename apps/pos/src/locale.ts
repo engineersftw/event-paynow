@@ -506,7 +506,7 @@ export const messages: Record<Locale, typeof english> = {
       steps: [
         {
           title: 'Masukkan jumlah jualan',
-          body: 'Tetapkan UEN atau nombor telefon bimbit until menerima bayaran PayNow, kemudian masukkan jumlah jualan dalam SGD.',
+          body: 'Tetapkan UEN atau nombor telefon bimbit untuk menerima bayaran PayNow, kemudian masukkan jumlah jualan dalam SGD.',
         },
         {
           title: 'Tunjukkan kod QR PayNow',
@@ -544,7 +544,7 @@ export const messages: Record<Locale, typeof english> = {
     reportDescription: 'Keterangan',
     reportSize: 'Baris setiap halaman',
     reportApply: 'Gunakan penapis',
-    reportEmpty: 'Tiada transaksi yang sepadan dengang penapis anda.',
+    reportEmpty: 'Tiada transaksi yang sepadan dengan penapis anda.',
     reportDownload: 'Muat turun CSV',
     reportPrevious: 'Sebelumnya',
     reportNext: 'Seterusnya',
