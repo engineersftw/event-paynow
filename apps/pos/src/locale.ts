@@ -98,6 +98,9 @@ const english = {
   lastShopkeeper: 'A shop must keep at least one shopkeeper.',
   createInvite: 'Create invite link',
   inviteLink: 'Invite link',
+  copyLink: 'Copy link',
+  linkCopied: 'Copied',
+  copyLinkManually: 'Copy failed. The link is selected: copy it manually.',
   inviteHelp:
     'Anyone with the link can sign in and get full access to this shop. Share it privately. It expires after 24 hours and can be accepted once.',
   inviteUnavailable: 'This invitation is unavailable. Ask a shopkeeper for a new link.',
@@ -326,6 +329,9 @@ export const messages: Record<Locale, typeof english> = {
     lastShopkeeper: '店铺至少需要保留一名成员。',
     createInvite: '创建邀请链接',
     inviteLink: '邀请链接',
+    copyLink: '复制链接',
+    linkCopied: '已复制',
+    copyLinkManually: '复制失败。链接已选中，请手动复制。',
     inviteHelp:
       '任何获得链接的人都可以登录并取得此店铺的完整权限。请私下分享。链接将在 24 小时后失效，仅可接受一次。',
     inviteUnavailable: '此邀请已失效或不可用。请向店铺成员索取新链接。',
@@ -549,6 +555,9 @@ export const messages: Record<Locale, typeof english> = {
     lastShopkeeper: 'Setiap kedai mesti mempunyai sekurang-kurangnya seorang penjaga kedai.',
     createInvite: 'Cipta pautan jemputan',
     inviteLink: 'Pautan jemputan',
+    copyLink: 'Salin pautan',
+    linkCopied: 'Disalin',
+    copyLinkManually: 'Penyalinan gagal. Pautan dipilih: salin secara manual.',
     inviteHelp:
       'Sesiapa yang mempunyai pautan boleh log masuk dan mendapat akses penuh kepada kedai ini. Kongsi secara peribadi. Pautan luput selepas 24 jam dan hanya boleh diterima sekali.',
     inviteUnavailable: 'Jemputan ini tidak tersedia. Minta pautan baharu daripada penjaga kedai.',
@@ -785,6 +794,9 @@ export const messages: Record<Locale, typeof english> = {
     lastShopkeeper: 'ஒவ்வொரு கடைக்கும் குறைந்தது ஒரு நிர்வாகி இருக்க வேண்டும்.',
     createInvite: 'அழைப்பு இணைப்பை உருவாக்குக',
     inviteLink: 'அழைப்பு இணைப்பு',
+    copyLink: 'இணைப்பை நகலெடு',
+    linkCopied: 'நகலெடுக்கப்பட்டது',
+    copyLinkManually: 'நகலெடுக்க முடியவில்லை. இணைப்பு தேர்ந்தெடுக்கப்பட்டுள்ளது: கைமுறையாக நகலெடுக்கவும்.',
     inviteHelp:
       'இணைப்பு உள்ள எவரும் உள்நுழைந்து கடைக்கு முழு அணுகலைப் பெறலாம். தனிப்பட்ட முறையில் பகிருங்கள். இணைப்பு 24 மணி நேரத்தில் காலாவதியாகும். அதை ஒருமுறை மட்டுமே ஏற்கலாம்.',
     inviteUnavailable: 'இந்த அழைப்பு கிடைக்கவில்லை. கடை நிர்வாகியிடம் புதிய இணைப்பைக் கேளுங்கள்.',

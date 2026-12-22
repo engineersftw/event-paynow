@@ -287,11 +287,34 @@ export function shopsPage(locale: Locale, shops: ShopChoice[], returnTo = '/', a
   );
 }
 
-function inviteSection(locale: Locale, shop: Shop, link?: string) {
+function inviteSection(locale: Locale, shop: Shop, link?: string, nonce?: string) {
   const copy = messages[locale];
   const action = link
     ? `<label for="invite-link">${copy.inviteLink}</label>
-<input id="invite-link" value="${escapeHtml(link)}" readonly autocomplete="off">`
+<div id="invite-copy" data-copy="${escapeHtml(copy.copyLink)}" data-done="${escapeHtml(copy.linkCopied)}" data-manual="${escapeHtml(copy.copyLinkManually)}"><input id="invite-link" value="${escapeHtml(link)}" readonly autocomplete="off"></div>${
+        nonce
+          ? `<script nonce="${escapeHtml(nonce)}">
+const box = document.getElementById('invite-copy');
+const input = document.getElementById('invite-link');
+const button = document.createElement('button');
+const status = document.createElement('p');
+button.type = 'button';
+button.textContent = box.dataset.copy;
+status.setAttribute('role', 'status');
+status.className = 'muted';
+button.onclick = () => {
+  const done = (text) => { status.textContent = text; };
+  input.select();
+  (navigator.clipboard ? navigator.clipboard.writeText(input.value) : Promise.reject()).then(
+    () => done(box.dataset.done),
+    () => done(box.dataset.manual)
+  );
+};
+box.append(button);
+box.after(status);
+</script>`
+          : ''
+      }`
     : `<form method="post" action="/shop/invite">${shopField(shop)}<button>${copy.createInvite}</button></form>`;
   return `<h2>${copy.inviteMember}</h2><p class="muted">${copy.inviteHelp}</p>${action}`;
 }
@@ -299,7 +322,13 @@ function inviteSection(locale: Locale, shop: Shop, link?: string) {
 function teamSection(
   locale: Locale,
   shop: Shop,
-  team: { members: Member[]; you: string; link?: string; reset?: ResetTrail | undefined }
+  team: {
+    members: Member[];
+    you: string;
+    link?: string;
+    nonce?: string;
+    reset?: ResetTrail | undefined;
+  }
 ) {
   const copy = messages[locale];
   const rows = team.members
@@ -315,7 +344,7 @@ function teamSection(
     .join('');
   return `<section class="card single team"><h2>${copy.shopkeepers}</h2>
 <ul class="members">${rows}</ul>${team.members.length < 2 ? `<p class="muted">${copy.lastShopkeeper}</p>` : ''}
-${inviteSection(locale, shop, team.link)}</section>${manageSection(locale, shop, team.reset)}`;
+${inviteSection(locale, shop, team.link, team.nonce)}</section>${manageSection(locale, shop, team.reset)}`;
 }
 
 type ResetTrail = Person & { at: Date };
@@ -479,7 +508,13 @@ export function storePage(
   error?: string,
   shop?: Shop,
   create = false,
-  team?: { members: Member[]; you: string; link?: string; reset?: ResetTrail | undefined },
+  team?: {
+    members: Member[];
+    you: string;
+    link?: string;
+    nonce?: string;
+    reset?: ResetTrail | undefined;
+  },
   tags?: TagManagement
 ) {
   const copy = messages[locale];
@@ -935,7 +970,7 @@ nav,.language-switch{display:flex;align-items:center;flex-wrap:wrap;gap:clamp(.6
 .shop-menu:not([open]) summary:is(:hover,:focus-visible) .shop-tooltip{display:block}
 .language-switch button{justify-content:flex-start;padding-inline:.6rem}.language-switch [aria-pressed="true"]{background:#f3edf7}
 .shop-list{display:grid;gap:.75rem;margin-bottom:1.25rem}.shop-list form{margin:0}.shop-choice{width:100%;min-height:2.75rem;background:#f3edf7;color:var(--accent);border:1px solid var(--line);justify-content:flex-start;text-align:left}.shop-choice:hover{background:#e9dff1}.shop-choice[aria-current=true]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
-.members{list-style:none;margin:0 0 1.25rem;padding:0}.members li{display:flex;justify-content:space-between;align-items:center;gap:.75rem;padding:.7rem 0;border-top:1px solid var(--line)}.members small{display:block;color:#645a70;overflow-wrap:anywhere}.badge.you{background:#f3edf7;color:var(--accent);margin:0 0 0 .3rem}.quiet-button{background:#f3edf7;color:var(--accent);white-space:nowrap}.team{margin-top:0}
+.members{list-style:none;margin:0 0 1.25rem;padding:0}.members li{display:flex;justify-content:space-between;align-items:center;gap:.75rem;padding:.7rem 0;border-top:1px solid var(--line)}.members small{display:block;color:#645a70;overflow-wrap:anywhere}.badge.you{background:#f3edf7;color:var(--accent);margin:0 0 0 .3rem}.quiet-button{background:#f3edf7;color:var(--accent);white-space:nowrap}.team{margin-top:0}#invite-copy{display:flex;flex-wrap:wrap;gap:.5rem}#invite-copy input{flex:1 1 12rem;min-inline-size:0;margin:0}#invite-copy button{margin:0}
 .actors{display:grid;grid-template-columns:auto auto;justify-content:center;gap:.15rem .75rem;margin:0 0 1rem;font-size:.9rem;text-align:left}.actors dt{color:#645a70}.actors dd{margin:0;overflow-wrap:anywhere}
 .text-size-icon{font-weight:700;line-height:1}.text-size-icon small{font-size:.75em}
 html[data-text=large]{font-size:125%}html[data-text=larger]{font-size:150%}
