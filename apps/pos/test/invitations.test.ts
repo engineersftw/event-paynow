@@ -85,10 +85,26 @@ test.skipIf(!testDatabaseUrl)(
     const value = new URL(link).searchParams.get('token')!;
     assert.equal((await app.get('/invite/open', second)).status, 200);
     const byQuery = await app.get(`/invite/open?token=${value}`, second);
-    assert.equal(byQuery.status, 303);
-    assert.equal(byQuery.headers.get('location'), '/invite');
+    assert.equal(byQuery.status, 200);
     assert.equal(byQuery.headers.get('referrer-policy'), 'no-referrer');
     assert.equal(responseCookie(byQuery, 'pos_invite'), `pos_invite=${value}`);
+    const preview = await byQuery.text();
+    assert.match(preview, /<meta http-equiv="refresh" content="0;url=\/invite">/);
+    assert.match(preview, /<a class="button" href="\/invite">Continue to the invitation<\/a>/);
+    assert.match(
+      preview,
+      /property="og:title" content="You are invited to join a shop · PayNow POS"/
+    );
+    assert.match(preview, /property="og:url" content="[^"?#]+\/invite\/open"/);
+    assert.match(preview, /property="og:image" content="[^"]+\.(png|jpg|webp)"/);
+    assert.match(preview, /name="twitter:card" content="summary_large_image"/);
+    assert.ok(!preview.includes(value));
+    assert.ok(!preview.includes('Shared counter'));
+    // A crawler without cookies gets the same page and does not use the invitation.
+    for (let attempt = 0; attempt < 2; attempt++) {
+      assert.equal((await app.get(`/invite/open?token=${value}`)).status, 200);
+    }
+    assert.equal((await repo.invitation(colleague, value))?.member, false);
     assert.equal((await app.get('/invite/open?token=short', second)).status, 200);
     assert.equal(
       (await app.post('/invite/open', { token: value }, second, 'https://outside.test')).status,

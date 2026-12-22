@@ -69,3 +69,27 @@ test.skipIf(!testDatabaseUrl)('a refused copy selects the link and says so', asy
     await browser.close();
   }
 });
+
+test.skipIf(!testDatabaseUrl)('the invite link page and the open page are localized', async (t) => {
+  const repo = new PosRepository(await testDatabase(t as never));
+  const app = await httpApp(t, repo, undefined, true);
+  const session = await app.signIn('founder');
+  await app.post(
+    '/shops/new',
+    { name: 'Counter', proxy: '91234567', registered: 'yes', recipient: 'Recipient' },
+    session
+  );
+  const [shop] = await repo.shops(await repo.account('https://identity.example', 'founder'));
+  for (const locale of ['en-SG', 'zh-Hans-SG', 'ms-SG', 'ta-SG']) {
+    const cookie = `${session}; pos_locale=${locale}`;
+    const created = await (await app.post('/shop/invite', { shop: shop!.id }, cookie)).text();
+    const token = created.match(/\/invite\/open\?token=([\w-]{43})/)?.[1];
+    assert.ok(token, locale);
+    assert.match(created, /<a href="\/store">/);
+    assert.match(created, /data-copy="[^"]+"/);
+    const open = await (await app.get(`/invite/open?token=${token}`, cookie)).text();
+    assert.match(open, new RegExp(`<html lang="${locale}"`));
+    assert.match(open, /property="og:title" content="[^"]+ · PayNow POS"/);
+    if (locale !== 'en-SG') assert.doesNotMatch(open, /You are invited/);
+  }
+});

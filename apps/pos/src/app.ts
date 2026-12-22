@@ -29,7 +29,9 @@ import {
   counterScript,
   counterScriptPath,
   deleteTagPage,
+  inviteCreatedPage,
   inviteLandingPage,
+  inviteOpenPage,
   invitePage,
   landingPage,
   page,
@@ -271,7 +273,7 @@ export function createApp(
       if (typeof token !== 'string' || !tokenPattern.test(token)) return next();
       response.set('Referrer-Policy', 'no-referrer');
       response.cookie(inviteCookie, token, { ...cookieOptions, maxAge: inviteLifetime });
-      return response.redirect(303, '/invite');
+      return response.send(inviteOpenPage(requestLocale(response), origin));
     });
     // Links issued earlier carry the token after "#", which only the browser can read.
     app.get('/invite/open', (request, response) => {
@@ -554,14 +556,16 @@ export function createApp(
       if (!created) return shopError(response);
       const nonce = randomToken();
       response.set('Content-Security-Policy', `${pagePolicy}; script-src 'nonce-${nonce}'`);
-      return response.status(201).send(
-        storePage(requestLocale(response), shop, undefined, shop, false, {
-          members: await repository.members(shop.id),
-          you: response.locals.owner,
-          link: `${origin}/invite/open?token=${token}`,
-          nonce,
-        })
-      );
+      return response
+        .status(201)
+        .send(
+          inviteCreatedPage(
+            requestLocale(response),
+            shop,
+            `${origin}/invite/open?token=${token}`,
+            nonce
+          )
+        );
     });
     app.get('/store/members/:account/remove', async (request, response) => {
       const shop = requestShop(response);
