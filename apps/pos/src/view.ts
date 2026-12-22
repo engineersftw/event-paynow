@@ -139,7 +139,6 @@ export function page(
         publicOrigin: string;
         description?: string;
         path?: string;
-        head?: string;
       },
   content: string,
   signedIn = false,
@@ -152,7 +151,7 @@ export function page(
   const metadata =
     typeof heading === 'string'
       ? ''
-      : `${landingMetadata(locale, title, heading.publicOrigin, heading)}${heading.head ?? ''}`;
+      : landingMetadata(locale, title, heading.publicOrigin, heading);
   const { textSize, shops, activeShopId } = currentViewContext();
   const sizeLabels = {
     standard: copy.textStandard,
@@ -417,7 +416,7 @@ box.after(status);
   );
 }
 
-export function inviteOpenPage(locale: Locale, origin: string) {
+export function inviteOpenPage(locale: Locale, origin: string, nonce: string) {
   const copy = messages[locale];
   return page(
     locale,
@@ -426,10 +425,10 @@ export function inviteOpenPage(locale: Locale, origin: string) {
       publicOrigin: origin,
       description: copy.invitePreviewDescription,
       path: '/invite/open',
-      head: '<meta http-equiv="refresh" content="0;url=/invite">',
     },
     `<section class="card single"><h1>${copy.invitePreviewTitle}</h1><p class="muted">${copy.invitePreviewDescription}</p>
-<a class="button" href="/invite">${copy.inviteContinue}</a></section>`
+<a class="button" href="/invite">${copy.inviteContinue}</a>
+<script nonce="${escapeHtml(nonce)}">location.replace('/invite');</script></section>`
   );
 }
 
