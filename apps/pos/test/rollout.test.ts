@@ -86,7 +86,7 @@ test.skipIf(!testDatabaseUrl)(
       } = await admin.query('SELECT id FROM stores');
       const invitation = await shared.post('/shop/invite', { shop: shop.id }, owner);
       assert.equal(invitation.status, 201);
-      const token = (await invitation.text()).match(/\/invite\/open#([\w-]{43})/)?.[1];
+      const token = (await invitation.text()).match(/\/invite\/open\?token=([\w-]{43})/)?.[1];
       assert.ok(token);
       const member = await shared.signIn('rollout-colleague');
       const pending = await shared.post('/invite/open', { token }, member);

@@ -422,7 +422,7 @@ export function invitePage(
   );
 }
 
-export function inviteLandingPage(locale: Locale, nonce: string) {
+export function inviteLandingPage(locale: Locale, nonce: string, pending = false) {
   const copy = messages[locale];
   return page(
     locale,
@@ -432,7 +432,7 @@ export function inviteLandingPage(locale: Locale, nonce: string) {
 <noscript><p>${copy.inviteNeedsBrowser}</p></noscript>
 <script nonce="${escapeHtml(nonce)}">
 const token = location.hash.slice(1);
-history.replaceState(null, '', location.pathname);
+const pending = ${pending};
 const showError = () => { document.getElementById('invite-invalid').hidden = false; };
 if (/^[A-Za-z0-9_-]{43}$/.test(token)) {
   // Suppress the Referer while retaining the Origin required for the same-origin POST.
@@ -447,6 +447,9 @@ if (/^[A-Za-z0-9_-]{43}$/.test(token)) {
     if (response.type === 'opaqueredirect') location.replace('/invite');
     else showError();
   }, showError);
+} else if (pending && !token) {
+  // The link was already opened here (reload or back): the invitation cookie is set.
+  location.replace('/invite');
 } else {
   showError();
 }

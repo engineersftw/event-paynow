@@ -40,7 +40,7 @@ test.skipIf(!testDatabaseUrl)('the invite link can be copied with one tap', asyn
     assert.match(policy, /script-src 'nonce-[\w-]+'/);
     assert.doesNotMatch(policy, /connect-src/);
     const link = await page.locator('#invite-link').inputValue();
-    assert.match(link, /\/invite\/open#[\w-]{43}$/);
+    assert.match(link, /\/invite\/open\?token=[\w-]{43}$/);
     await page.getByRole('button', { name: 'Copy link' }).click();
     await page.getByRole('status').filter({ hasText: 'Copied' }).waitFor();
     assert.equal(await page.evaluate(() => navigator.clipboard.readText()), link);

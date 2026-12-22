@@ -80,10 +80,16 @@ test.skipIf(!testDatabaseUrl)(
     assert.equal((await app.post('/shop/invite', { shop: shop.id }, second)).status, 409);
     const create = await app.post('/shop/invite', { shop: shop.id }, first);
     assert.equal(create.status, 201);
-    const link = (await create.text()).match(/value="([^"]+\/invite\/open#[\w-]{43})"/)?.[1];
+    const link = (await create.text()).match(/value="([^"]+\/invite\/open\?token=[\w-]{43})"/)?.[1];
     assert.ok(link);
-    const value = new URL(link).hash.slice(1);
+    const value = new URL(link).searchParams.get('token')!;
     assert.equal((await app.get('/invite/open', second)).status, 200);
+    const byQuery = await app.get(`/invite/open?token=${value}`, second);
+    assert.equal(byQuery.status, 303);
+    assert.equal(byQuery.headers.get('location'), '/invite');
+    assert.equal(byQuery.headers.get('referrer-policy'), 'no-referrer');
+    assert.equal(responseCookie(byQuery, 'pos_invite'), `pos_invite=${value}`);
+    assert.equal((await app.get('/invite/open?token=short', second)).status, 200);
     assert.equal(
       (await app.post('/invite/open', { token: value }, second, 'https://outside.test')).status,
       403
@@ -144,26 +150,34 @@ test.skipIf(!testDatabaseUrl)(
       assert.equal(sale.status, 303);
       const salePath = sale.headers.get('location')!;
       const invite = await app.post('/shop/invite', { shop: shop.id }, founder);
-      const link = (await invite.text()).match(/value="([^"]+\/invite\/open#[\w-]{43})"/)?.[1];
+      const link = (await invite.text()).match(
+        /value="([^"]+\/invite\/open\?token=[\w-]{43})"/
+      )?.[1];
       assert.ok(link);
-      const inviteToken = new URL(link).hash.slice(1);
+      const inviteToken = new URL(link).searchParams.get('token')!;
 
       const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
       page.setDefaultTimeout(8000);
-      const networkUrls: string[] = [];
-      page.on('request', (request) => {
-        networkUrls.push(request.url());
-      });
-      const exchange = page.waitForRequest(
-        (request) => request.method() === 'POST' && request.url() === `${app.origin}/invite/open`
-      );
       await page.goto(link);
       const signIn = page.getByRole('link', { name: 'Continue with Google' });
       await signIn.waitFor();
-      const exchangeHeaders = await (await exchange).allHeaders();
-      assert.equal(exchangeHeaders.origin, app.origin);
-      assert.equal(exchangeHeaders.referer, undefined);
       assert.equal(page.url(), `${app.origin}/invite`);
+      // Opening the bare address again (reload or back) keeps going to the invitation.
+      await page.goto(`${app.origin}/invite/open`);
+      await signIn.waitFor();
+      assert.equal(page.url(), `${app.origin}/invite`);
+      // A link issued before the token moved to the query string still works.
+      const legacy = await browser.newPage();
+      legacy.setDefaultTimeout(8000);
+      await legacy.goto(`${app.origin}/invite/open#${inviteToken}`);
+      await legacy.getByRole('link', { name: 'Continue with Google' }).waitFor();
+      assert.equal(legacy.url(), `${app.origin}/invite`);
+      await legacy.close();
+      const stranger = await browser.newPage();
+      stranger.setDefaultTimeout(8000);
+      await stranger.goto(`${app.origin}/invite/open`);
+      await stranger.locator('#invite-invalid').waitFor({ state: 'visible' });
+      await stranger.close();
       await signIn.click();
       await page.getByRole('heading', { name: details.name }).waitFor();
       assert.equal(page.url(), `${app.origin}/invite`);
@@ -186,7 +200,6 @@ test.skipIf(!testDatabaseUrl)(
       );
       assert.equal(recorded?.received_by, colleague);
       assert.equal((await app.get(`/payments/${separateSale.reference}`, founder)).status, 404);
-      assert.ok(networkUrls.every((url) => !url.includes(inviteToken)));
     } finally {
       await browser.close();
     }

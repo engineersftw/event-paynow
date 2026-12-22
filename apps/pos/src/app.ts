@@ -266,14 +266,24 @@ export function createApp(
   });
 
   if (sharedShops) {
-    app.get('/invite/open', (_request, response) => {
+    app.get('/invite/open', (request, response, next) => {
+      const token = request.query.token;
+      if (typeof token !== 'string' || !tokenPattern.test(token)) return next();
+      response.set('Referrer-Policy', 'no-referrer');
+      response.cookie(inviteCookie, token, { ...cookieOptions, maxAge: inviteLifetime });
+      return response.redirect(303, '/invite');
+    });
+    // Links issued earlier carry the token after "#", which only the browser can read.
+    app.get('/invite/open', (request, response) => {
       const nonce = randomToken();
       response.set(
         'Content-Security-Policy',
         `${pagePolicy}; script-src 'nonce-${nonce}'; connect-src 'self'`
       );
       response.set('Referrer-Policy', 'no-referrer');
-      response.send(inviteLandingPage(requestLocale(response), nonce));
+      response.send(
+        inviteLandingPage(requestLocale(response), nonce, !!cookie(request, inviteCookie))
+      );
     });
     app.post('/invite/open', (request, response) => {
       const token = formValue(request, 'token');
@@ -548,7 +558,7 @@ export function createApp(
         storePage(requestLocale(response), shop, undefined, shop, false, {
           members: await repository.members(shop.id),
           you: response.locals.owner,
-          link: `${origin}/invite/open#${token}`,
+          link: `${origin}/invite/open?token=${token}`,
           nonce,
         })
       );
