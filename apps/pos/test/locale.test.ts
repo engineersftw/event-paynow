@@ -2,8 +2,10 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { paymentReferenceFromPayload, renderQrSvg } from '@event-paynow/paynow-qr';
 import jsQR from 'jsqr';
+import { chromium } from 'playwright';
 import { PNG } from 'pngjs';
 import { test } from 'vitest';
+import { languageNames, languageShort, messages } from '../src/locale';
 import { PosRepository } from '../src/repository';
 import { testDatabase, testDatabaseUrl } from './database';
 import { httpApp, responseCookie } from './http';
@@ -188,7 +190,11 @@ test.skipIf(!testDatabaseUrl)(
     assert.equal(paymentReferenceFromPayload(qr), payment.reference);
     assert.match(qr, /0211\+6591234567/);
     assert.match(qr, /540512\.50/);
-    for (const session of [english, chinese]) {
+    for (const session of [
+      english,
+      chinese,
+      ...['ms-SG', 'ta-SG'].map((locale) => `${english}; pos_locale=${locale}`),
+    ]) {
       const response = await app.get(`${path}/qr.png?revision=0`, session);
       assert.equal(response.headers.get('content-type'), 'image/png');
       assert.deepEqual(Buffer.from(await response.arrayBuffer()), png);
@@ -211,6 +217,19 @@ test.skipIf(!testDatabaseUrl)(
       assert.equal(missing.status, 404);
       assert.match(await missing.text(), missingMessage);
     }
+    for (const locale of ['ms-SG', 'ta-SG'] as const) {
+      const session = `${english}; pos_locale=${locale}`;
+      const copy = messages[locale];
+      const invalid = await app.post(`${path}/amount`, { revision: '0', amount: '0' }, session);
+      assert.equal(invalid.status, 422);
+      assert.ok((await invalid.text()).includes(copy.invalidAmount));
+      const conflict = await app.post(`${path}/receive`, { revision: '1' }, session);
+      assert.equal(conflict.status, 409);
+      assert.ok((await conflict.text()).includes(copy.paymentConflict));
+      const missing = await app.get('/payments/AAAAAAAAAZ', session);
+      assert.equal(missing.status, 404);
+      assert.ok((await missing.text()).includes(copy.paymentUnavailable));
+    }
     await pool.query(`CREATE FUNCTION refuse_update() RETURNS trigger LANGUAGE plpgsql AS $$
     BEGIN RAISE EXCEPTION 'test failure'; END $$;
     CREATE TRIGGER refuse_update BEFORE UPDATE ON payments FOR EACH ROW EXECUTE FUNCTION refuse_update();`);
@@ -232,3 +251,85 @@ test.skipIf(!testDatabaseUrl)(
     );
   }
 );
+
+for (const locale of ['ms-SG', 'ta-SG'] as const) {
+  test.skipIf(!testDatabaseUrl)(
+    `the ${locale} counter stays localized through sign-in, checkout and sign-out`,
+    async (t) => {
+      const repo = new PosRepository(await testDatabase(t));
+      const app = await httpApp(t, repo, '/mock-google', true);
+      const copy = messages[locale];
+      const browser = await chromium.launch();
+      t.onTestFinished(() => browser.close());
+      const page = await browser.newPage({ viewport: { width: 320, height: 850 } });
+      page.setDefaultTimeout(5000);
+      await page.goto(app.origin);
+      const menu = page.locator('.language-menu summary');
+      await menu.press('Enter');
+      await page.getByRole('button', { name: languageNames[locale], exact: true }).press('Enter');
+      await page.getByRole('link', { name: copy.googleSignIn }).click();
+      await page.getByLabel(copy.storeName, { exact: true }).fill('Kedai தமிழ்');
+      await page.getByLabel(copy.recipientName, { exact: true }).fill('Kedai தமிழ்');
+      await page.getByLabel(copy.payeeProxy).fill('91234567');
+      await page.getByRole('checkbox', { name: copy.confirmProxy }).check();
+      await page.getByRole('button', { name: copy.saveStore }).click();
+      await page.getByRole('heading', { name: copy.newSale }).waitFor();
+      await page
+        .context()
+        .addCookies([{ name: 'pos_text_size', value: 'larger', url: app.origin }]);
+      await page.reload();
+      assert.equal(await page.locator('html').getAttribute('lang'), locale);
+      assert.equal(await menu.textContent(), languageShort[locale]);
+      const toggle = page.locator('.checkout-header-toggle');
+      assert.equal(await toggle.locator('.checkout-header-hide').textContent(), copy.hideHeader);
+      await toggle.click();
+      assert.equal(await page.locator('#checkout-header').getAttribute('open'), null);
+      assert.equal(await toggle.locator('.checkout-header-show').textContent(), copy.showHeader);
+      await toggle.press('Enter');
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
+      assert.ok(await page.getByRole('link', { name: copy.footerOpenSource }).isVisible());
+      await page.setViewportSize({ width: 850, height: 420 });
+      await menu.press('Enter');
+      for (const name of Object.values(languageNames)) {
+        assert.ok(await page.getByRole('button', { name, exact: true }).isVisible());
+      }
+      await menu.press('Enter');
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 850);
+
+      await page.getByRole('link', { name: copy.storeSettings }).click();
+      assert.ok(await page.getByRole('button', { name: copy.createInvite }).isVisible());
+      await page.getByRole('link', { name: copy.resetSales }).click();
+      assert.ok(await page.getByText(copy.resetWarning('Kedai தமிழ்')).isVisible());
+      await page.goto(app.origin);
+      await page.locator('.tag-picker summary').click();
+      assert.ok(await page.getByRole('textbox', { name: copy.tagSearch }).isVisible());
+
+      await page.locator('html').evaluate((html) => {
+        html.dataset.testCounterPage = 'same';
+      });
+      const amount = page.getByLabel(copy.amount, { exact: true });
+      await amount.fill('12.50');
+      await page.getByRole('button', { name: copy.generate }).click();
+      await page.getByRole('img', { name: copy.scanQr('12.50') }).waitFor();
+      await page.getByRole('button', { name: copy.markReceived }).click();
+      await page
+        .locator('.payment-meta .badge.received')
+        .getByText(copy.received, { exact: true })
+        .waitFor();
+      await page.getByRole('link', { name: copy.newSale }).click();
+      await amount.fill('2.50');
+      await page.getByRole('radio', { name: copy.paymentMethods.cash }).check();
+      await page.getByRole('button', { name: copy.recordCash }).click();
+      await page
+        .locator('.payment-meta .badge.received')
+        .getByText(copy.received, { exact: true })
+        .waitFor();
+      assert.equal(await page.getByRole('img', { name: copy.scanQr('2.50') }).count(), 0);
+      assert.equal(await page.locator('html').getAttribute('data-test-counter-page'), 'same');
+      await page.getByRole('link', { name: copy.profile }).click();
+      await page.getByRole('button', { name: copy.signOut }).click();
+      await page.getByRole('link', { name: copy.googleSignIn }).waitFor();
+      assert.equal(await page.locator('html').getAttribute('lang'), locale);
+    }
+  );
+}

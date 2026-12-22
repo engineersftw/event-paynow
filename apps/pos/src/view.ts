@@ -88,7 +88,7 @@ function landingMetadata(locale: Locale, title: string, origin: string) {
     'og:description': description,
     'og:type': 'website',
     'og:site_name': 'PayNow POS',
-    'og:locale': locale === 'zh-Hans-SG' ? 'zh_SG' : 'en_SG',
+    'og:locale': openGraphLocales[locale],
     'og:url': canonical,
     'og:image': image,
     'og:image:type': posPreview.type,
@@ -218,6 +218,13 @@ export function profilePage(locale: Locale, shop?: Shop) {
     shop
   );
 }
+
+const openGraphLocales: Record<Locale, string> = {
+  'en-SG': 'en_SG',
+  'zh-Hans-SG': 'zh_SG',
+  'ms-SG': 'ms_SG',
+  'ta-SG': 'ta_SG',
+};
 
 export function landingPage(locale: Locale, origin: string, sharedShops: boolean) {
   const copy = messages[locale];
@@ -684,6 +691,8 @@ const timestampOptions = {
 const timestamp: Record<Locale, Intl.DateTimeFormat> = {
   'en-SG': new Intl.DateTimeFormat('en-SG', timestampOptions),
   'zh-Hans-SG': new Intl.DateTimeFormat('zh-Hans-SG', timestampOptions),
+  'ms-SG': new Intl.DateTimeFormat('ms-SG', timestampOptions),
+  'ta-SG': new Intl.DateTimeFormat('ta-SG', timestampOptions),
 };
 
 export function reportPage(
