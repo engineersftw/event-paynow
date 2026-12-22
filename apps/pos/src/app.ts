@@ -271,9 +271,11 @@ export function createApp(
     app.get('/invite/open', (request, response, next) => {
       const token = request.query.token;
       if (typeof token !== 'string' || !tokenPattern.test(token)) return next();
+      const nonce = randomToken();
+      response.set('Content-Security-Policy', `${pagePolicy}; script-src 'nonce-${nonce}'`);
       response.set('Referrer-Policy', 'no-referrer');
       response.cookie(inviteCookie, token, { ...cookieOptions, maxAge: inviteLifetime });
-      return response.send(inviteOpenPage(requestLocale(response), origin));
+      return response.send(inviteOpenPage(requestLocale(response), origin, nonce));
     });
     // Links issued earlier carry the token after "#", which only the browser can read.
     app.get('/invite/open', (request, response) => {

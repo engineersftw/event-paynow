@@ -89,7 +89,9 @@ test.skipIf(!testDatabaseUrl)(
     assert.equal(byQuery.headers.get('referrer-policy'), 'no-referrer');
     assert.equal(responseCookie(byQuery, 'pos_invite'), `pos_invite=${value}`);
     const preview = await byQuery.text();
-    assert.match(preview, /<meta http-equiv="refresh" content="0;url=\/invite">/);
+    // Crawlers such as Telegram's follow meta refresh and would lose the preview.
+    assert.doesNotMatch(preview, /http-equiv="refresh"/);
+    assert.match(preview, /<script nonce="[\w-]+">location.replace\('\/invite'\);<\/script>/);
     assert.match(preview, /<a class="button" href="\/invite">Continue to the invitation<\/a>/);
     assert.match(
       preview,
