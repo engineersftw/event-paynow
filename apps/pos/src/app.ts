@@ -542,11 +542,14 @@ export function createApp(
         true
       );
       if (!created) return shopError(response);
+      const nonce = randomToken();
+      response.set('Content-Security-Policy', `${pagePolicy}; script-src 'nonce-${nonce}'`);
       return response.status(201).send(
         storePage(requestLocale(response), shop, undefined, shop, false, {
           members: await repository.members(shop.id),
           you: response.locals.owner,
           link: `${origin}/invite/open#${token}`,
+          nonce,
         })
       );
     });
