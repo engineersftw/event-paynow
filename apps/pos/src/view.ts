@@ -79,9 +79,15 @@ export const counterScriptPath = `/counter.${createHash('sha256').update(counter
 const escapeHtml = (value: string) =>
   value.replace(/[&<>"']/g, (character) => entities[character]!);
 
-function landingMetadata(locale: Locale, title: string, origin: string) {
-  const { description, previewAlt } = messages[locale].landing;
-  const canonical = new URL('/', origin).href;
+function landingMetadata(
+  locale: Locale,
+  title: string,
+  origin: string,
+  override: { description?: string | undefined; path?: string | undefined } = {}
+) {
+  const { description: landingDescription, previewAlt } = messages[locale].landing;
+  const description = override.description ?? landingDescription;
+  const canonical = new URL(override.path ?? '/', origin).href;
   const image = new URL(posPreview.path, origin).href;
   const openGraph = {
     'og:title': title,
@@ -126,7 +132,15 @@ function footer(copy: (typeof messages)[Locale]) {
 
 export function page(
   locale: Locale,
-  heading: string | { text: string; publicOrigin: string },
+  heading:
+    | string
+    | {
+        text: string;
+        publicOrigin: string;
+        description?: string;
+        path?: string;
+        head?: string;
+      },
   content: string,
   signedIn = false,
   returnTo = '/',
@@ -136,7 +150,9 @@ export function page(
   const copy = messages[locale];
   const title = `${typeof heading === 'string' ? heading : heading.text} · PayNow POS`;
   const metadata =
-    typeof heading === 'string' ? '' : landingMetadata(locale, title, heading.publicOrigin);
+    typeof heading === 'string'
+      ? ''
+      : `${landingMetadata(locale, title, heading.publicOrigin, heading)}${heading.head ?? ''}`;
   const { textSize, shops, activeShopId } = currentViewContext();
   const sizeLabels = {
     standard: copy.textStandard,
@@ -287,36 +303,9 @@ export function shopsPage(locale: Locale, shops: ShopChoice[], returnTo = '/', a
   );
 }
 
-function inviteSection(locale: Locale, shop: Shop, link?: string, nonce?: string) {
+function inviteSection(locale: Locale, shop: Shop) {
   const copy = messages[locale];
-  const action = link
-    ? `<label for="invite-link">${copy.inviteLink}</label>
-<div id="invite-copy" data-copy="${escapeHtml(copy.copyLink)}" data-done="${escapeHtml(copy.linkCopied)}" data-manual="${escapeHtml(copy.copyLinkManually)}"><input id="invite-link" value="${escapeHtml(link)}" readonly autocomplete="off"></div>${
-        nonce
-          ? `<script nonce="${escapeHtml(nonce)}">
-const box = document.getElementById('invite-copy');
-const input = document.getElementById('invite-link');
-const button = document.createElement('button');
-const status = document.createElement('p');
-button.type = 'button';
-button.textContent = box.dataset.copy;
-status.setAttribute('role', 'status');
-status.className = 'muted';
-button.onclick = () => {
-  const done = (text) => { status.textContent = text; };
-  input.select();
-  (navigator.clipboard ? navigator.clipboard.writeText(input.value) : Promise.reject()).then(
-    () => done(box.dataset.done),
-    () => done(box.dataset.manual)
-  );
-};
-box.append(button);
-box.after(status);
-</script>`
-          : ''
-      }`
-    : `<form method="post" action="/shop/invite">${shopField(shop)}<button>${copy.createInvite}</button></form>`;
-  return `<h2>${copy.inviteMember}</h2><p class="muted">${copy.inviteHelp}</p>${action}`;
+  return `<h2>${copy.inviteMember}</h2><p class="muted">${copy.inviteHelp}</p><form method="post" action="/shop/invite">${shopField(shop)}<button>${copy.createInvite}</button></form>`;
 }
 
 function teamSection(
@@ -325,8 +314,6 @@ function teamSection(
   team: {
     members: Member[];
     you: string;
-    link?: string;
-    nonce?: string;
     reset?: ResetTrail | undefined;
   }
 ) {
@@ -344,7 +331,7 @@ function teamSection(
     .join('');
   return `<section class="card single team"><h2>${copy.shopkeepers}</h2>
 <ul class="members">${rows}</ul>${team.members.length < 2 ? `<p class="muted">${copy.lastShopkeeper}</p>` : ''}
-${inviteSection(locale, shop, team.link, team.nonce)}</section>${manageSection(locale, shop, team.reset)}`;
+${inviteSection(locale, shop)}</section>${manageSection(locale, shop, team.reset)}`;
 }
 
 type ResetTrail = Person & { at: Date };
@@ -391,6 +378,58 @@ export function removeMemberPage(locale: Locale, shop: Shop, member: Member, you
     true,
     '/store',
     shop
+  );
+}
+
+export function inviteCreatedPage(locale: Locale, shop: Shop, link: string, nonce: string) {
+  const copy = messages[locale];
+  return page(
+    locale,
+    copy.inviteLink,
+    `<section class="card single"><h1>${copy.inviteLink}</h1><p class="muted">${copy.inviteHelp}</p>
+<label for="invite-link">${copy.inviteLink}</label>
+<div id="invite-copy" data-copy="${escapeHtml(copy.copyLink)}" data-done="${escapeHtml(copy.linkCopied)}" data-manual="${escapeHtml(copy.copyLinkManually)}"><input id="invite-link" value="${escapeHtml(link)}" readonly autocomplete="off"></div>
+<script nonce="${escapeHtml(nonce)}">
+const box = document.getElementById('invite-copy');
+const input = document.getElementById('invite-link');
+const button = document.createElement('button');
+const status = document.createElement('p');
+button.type = 'button';
+button.textContent = box.dataset.copy;
+status.setAttribute('role', 'status');
+status.className = 'muted';
+button.onclick = () => {
+  const done = (text) => { status.textContent = text; };
+  input.select();
+  (navigator.clipboard ? navigator.clipboard.writeText(input.value) : Promise.reject()).then(
+    () => done(box.dataset.done),
+    () => done(box.dataset.manual)
+  );
+};
+box.append(button);
+box.after(status);
+</script>
+<p class="muted">${copy.inviteShownOnce}</p>
+<a href="/store">${copy.backToStore}</a></section>`,
+    true,
+    '/store',
+    shop
+  );
+}
+
+export function inviteOpenPage(locale: Locale, origin: string) {
+  const copy = messages[locale];
+  return page(
+    locale,
+    {
+      text: copy.invitePreviewTitle,
+      publicOrigin: origin,
+      description: copy.invitePreviewDescription,
+      path: '/invite/open',
+      head: '<meta http-equiv="refresh" content="0;url=/invite">',
+    },
+    `<section class="card single"><h1>${copy.invitePreviewTitle}</h1><p class="muted">${copy.invitePreviewDescription}</p>
+<a class="button" href="/invite">${copy.inviteContinue}</a></section>`
   );
 }
 
@@ -514,8 +553,6 @@ export function storePage(
   team?: {
     members: Member[];
     you: string;
-    link?: string;
-    nonce?: string;
     reset?: ResetTrail | undefined;
   },
   tags?: TagManagement
