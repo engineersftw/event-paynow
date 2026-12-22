@@ -460,11 +460,17 @@ export function invitePage(
   );
 }
 
-export function inviteLandingPage(locale: Locale, nonce: string, pending = false) {
+export function inviteLandingPage(locale: Locale, origin: string, nonce: string, pending = false) {
   const copy = messages[locale];
+  // og:url and canonical of the open page point here, so this address needs the same tags.
   return page(
     locale,
-    copy.inviteLink,
+    {
+      text: copy.invitePreviewTitle,
+      publicOrigin: origin,
+      description: copy.invitePreviewDescription,
+      path: '/invite/open',
+    },
     `<section class="card single">
 <p id="invite-invalid" hidden>${copy.inviteUnavailable}</p>
 <noscript><p>${copy.inviteNeedsBrowser}</p></noscript>
