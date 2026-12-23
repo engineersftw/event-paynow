@@ -127,7 +127,7 @@ const external = (url: string, label: string) =>
   `<a href="${url}" target="_blank" rel="noopener noreferrer">${label}</a>`;
 
 function footer(copy: (typeof messages)[Locale]) {
-  return `<footer class="site-footer"><span>${copy.footerBuilt(external(linkedinUrl, 'Michael Cheng'))}</span> <span>${copy.footerOpen(external(repositoryUrl, copy.footerOpenSource))}</span> <span>${copy.footerTrademark}</span></footer>`;
+  return `<footer class="site-footer"><span>${copy.footerBuilt(external(linkedinUrl, 'Michael Cheng'))}</span> <span>${copy.footerOpen(external(repositoryUrl, copy.footerOpenSource))}</span> <span class="site-disclaimer">${copy.footerTrademark}</span></footer>`;
 }
 
 export function page(
@@ -1051,7 +1051,7 @@ header:has(>.checkout-header:not([open]))+.checkout-main .payment :is(.store-nam
 .checkout-header[open] .checkout-header-toggle{position:absolute;inset-inline-end:.4rem;inset-block-start:50%;transform:translateY(-50%);border:1px solid var(--line);border-radius:.65rem}
 .checkout-header[open] .checkout-header-chevron{transform:rotate(225deg);margin-block: .25rem 0}
 h1,h2,p{margin:0 0 1rem}h1{font-size:clamp(1.7rem,4vw,2.7rem);line-height:1.12;letter-spacing:-.04em}h2{font-size:1.1rem;letter-spacing:-.015em}
-[tabindex='-1']:focus{outline:none}.site-footer{margin:1.5rem 0 .5rem;padding-inline:1rem;text-align:center;font-size:.8125rem;color:#645a70}.site-footer span{display:block}.site-footer a{color:inherit;text-decoration:underline}a{color:var(--accent)}a:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid #9f6bbe;outline-offset:3px}
+[tabindex='-1']:focus{outline:none}.site-footer{margin:1.5rem 0 .5rem;padding-inline:1rem;text-align:center;font-size:.8125rem;color:#645a70}.site-footer span{display:block}.site-footer a{color:inherit;text-decoration:underline}.site-footer .site-disclaimer{margin-top:1rem;font-size:.75rem;color:#746a80}a{color:var(--accent)}a:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid #9f6bbe;outline-offset:3px}
 .card{background:#fff;border:1px solid var(--line);border-radius:1.4rem;padding:clamp(1.25rem,4vw,2.5rem);min-width:0}
 .checkout{padding-block:1rem}
 .landing{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);max-width:66rem;margin:clamp(.4rem,4vh,2rem) auto 0;border:1px solid var(--line);border-radius:1.65rem;overflow:hidden;background:#fff}

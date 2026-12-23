@@ -57,7 +57,7 @@ test.skipIf(!testDatabaseUrl)('every page ends with one attribution footer', asy
   );
   assert.match(
     english,
-    /<span>PayNow is a registered trademark of ABS\. This is an independent open-source project, not affiliated with or endorsed by ABS or any bank\.<\/span><\/footer>/
+    /<span class="site-disclaimer">PayNow is a registered trademark of ABS\. This is an independent open-source project, not affiliated with or endorsed by ABS or any bank\.<\/span><\/footer>/
   );
   for (const [locale, wording] of [
     ['zh-Hans-SG', 'PayNow 是 ABS 的注册商标。'],

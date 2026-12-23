@@ -288,7 +288,7 @@ describe('attribution footer', () => {
       );
       // two lines: credit first, then "Open Source with ❤️."
       expect(footer).toMatch(
-        /^<footer class="site-footer"><span>Built by .*AI\.<\/span> <span><a href=.*>Open Source<\/a> with ❤️\.<\/span> <span>PayNow is a registered trademark of ABS\..*<\/span><\/footer>$/
+        /^<footer class="site-footer"><span>Built by .*AI\.<\/span> <span><a href=.*>Open Source<\/a> with ❤️\.<\/span> <span class="site-disclaimer">PayNow is a registered trademark of ABS\..*<\/span><\/footer>$/
       );
       expect(footer).toContain(
         '<a href="https://linkedin.com/in/miccheng" target="_blank" rel="noopener noreferrer">Michael Cheng</a>'
