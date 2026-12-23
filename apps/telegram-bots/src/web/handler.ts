@@ -1,11 +1,9 @@
 import {
-  bmpToPng,
   detectProxyType,
   formatCents,
   parseAmount,
   paymentReferenceFromPayload,
-  renderQrPng,
-} from '@event-paynow/paynow-qr';
+} from '@engineersftw/paynow-qr';
 import { isChatAdmin } from '../access/chat-admin';
 import { verifyInitData } from '../access/init-data';
 import { captionPart, recipientName } from '../commands/payer-label';
@@ -15,6 +13,7 @@ import type { Event, Payback, Payment, PaymentStatus } from '../db/repository';
 import { buildRegistrantCsv } from '../payments/csv';
 import { isEmail, MAX_ANSWER, MAX_FULL_NAME, parseFormFields } from '../payments/form-fields';
 import { createPaymentRequest, paymentImageLines } from '../payments/payment-request';
+import { renderPaymentQrPng } from '../payments/qr-image';
 import { SESSION_MAX_AGE_SEC, signSession, verifySession, verifyTelegramLogin } from './auth';
 import {
   cleanUsername,
@@ -391,9 +390,7 @@ async function createPayerPayment(
     amountCents,
     userId: access.userId ?? 0,
   });
-  const png = await bmpToPng(
-    await renderQrPng(payment.qrPayload, paymentImageLines(access.event, payment))
-  );
+  const png = await renderPaymentQrPng(payment.qrPayload, paymentImageLines(access.event, payment));
   // Private copy only for signed-in users; best-effort (they may never have started the bot)
   const dm =
     access.userId === null
@@ -427,9 +424,7 @@ async function payerQrImage(
   if (!payment || payment.eventId !== access.event.id || payment.userId !== access.userId) {
     return json({ error: 'not_found' }, 404);
   }
-  const png = await bmpToPng(
-    await renderQrPng(payment.qrPayload, paymentImageLines(access.event, payment))
-  );
+  const png = await renderPaymentQrPng(payment.qrPayload, paymentImageLines(access.event, payment));
   return new Response(png, {
     headers: { 'Content-Type': 'image/png', 'Cache-Control': 'no-store' },
   });
@@ -586,9 +581,7 @@ async function createPaymentRequestRoute(
   });
 
   // Same QR as the page shows, posted to the event's chat; a failure keeps the payment
-  const png = await bmpToPng(
-    await renderQrPng(payment.qrPayload, paymentImageLines(event, payment))
-  );
+  const png = await renderPaymentQrPng(payment.qrPayload, paymentImageLines(event, payment));
   const posted = await postPaymentQr(env.TELEGRAM_BOT_TOKEN, event, payment, png, fetchFn);
   return json({ payment: { ref: payment.ref, amountCents, status: payment.status, posted } }, 201);
 }
@@ -634,9 +627,7 @@ async function paymentQrImage(
   const payment = await new D1Repository(env.paynow_db).getPaymentByRef(paymentRef);
   if (!payment || payment.eventId !== access.event.id) return json({ error: 'not_found' }, 404);
 
-  const png = await bmpToPng(
-    await renderQrPng(payment.qrPayload, paymentImageLines(access.event, payment))
-  );
+  const png = await renderPaymentQrPng(payment.qrPayload, paymentImageLines(access.event, payment));
   return new Response(png, {
     headers: { 'Content-Type': 'image/png', 'Cache-Control': 'no-store' },
   });
@@ -752,7 +743,7 @@ async function paybackQr(
     payback.ref,
     ...captionPart('To', recipientName(payment.payerValue, payment.payerName, payback.payerValue)),
   ];
-  const png = await bmpToPng(await renderQrPng(payback.qrPayload, lines));
+  const png = await renderPaymentQrPng(payback.qrPayload, lines);
   return new Response(png, {
     headers: { 'Content-Type': 'image/png', 'Cache-Control': 'no-store' },
   });

@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { crc16, paymentReferenceFromPayload, renderQrSvg } from '@event-paynow/paynow-qr';
+import { crc16, paymentReferenceFromPayload, renderQrSvg } from '@engineersftw/paynow-qr';
 import jsQR from 'jsqr';
 import { PNG } from 'pngjs';
 import { test } from 'vitest';
+import { payNowQrLogo } from '../src/paynow-qr-logo';
 import { PosRepository } from '../src/repository';
 import { testDatabase, testDatabaseUrl } from './database';
 import { httpApp } from './http';
@@ -74,10 +75,17 @@ test.skipIf(!testDatabaseUrl)(
     const { data, width, height } = PNG.sync.read(bytes);
     const payload = jsQR(Uint8ClampedArray.from(data), width, height)?.data;
     assert.ok(payload);
+    assert.ok(
+      data.some(
+        (value, i) => i % 4 === 0 && value === 148 && data[i + 1] === 28 && data[i + 2] === 128
+      )
+    );
+    assert.equal(payload, (await repo.payment(owner, path.split('/').at(-1)!))?.payload);
     // The page draws the same QR inline as SVG, with no raster image.
     const detailHtml = await detail.text();
-    assert.ok(detailHtml.includes(renderQrSvg(payload)));
+    assert.ok(detailHtml.includes(renderQrSvg(payload, payNowQrLogo)));
     assert.doesNotMatch(detailHtml, /data:image/);
+    assert.match(detailHtml, /aria-label="Scan with a banking app to pay SGD 12\.50"/);
     assert.match(payload, /0211\+6591234567/);
     assert.match(payload, /03010/);
     assert.match(payload, /5303702540512\.50/);
@@ -131,7 +139,7 @@ test.skipIf(!testDatabaseUrl)(
     assert.equal(paymentReferenceFromPayload(editedPayload), reference);
     const editedDetail = await (await app.get(path, session)).text();
     assert.match(editedDetail, /Use this QR in place of any earlier copy/);
-    assert.ok(editedDetail.includes(renderQrSvg(editedPayload)));
+    assert.ok(editedDetail.includes(renderQrSvg(editedPayload, payNowQrLogo)));
     assert.ok((await (await app.get('/', session)).text()).includes(`SGD ${amount}`));
     assert.equal((await app.post('/payments', form, session)).headers.get('location'), path);
     assert.equal((await app.post('/payments', { ...form, amount }, session)).status, 409);

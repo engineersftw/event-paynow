@@ -15,6 +15,7 @@ import {
   callbackUpdate,
   editedTextUpdate,
   groupTextUpdate,
+  hasPayNowQrLogo,
   photoUpdate,
   TEST_BOT_INFO,
   TelegramStub,
@@ -79,6 +80,7 @@ function decode() {
   expect(stub.sentPhotos).toHaveLength(1);
   const photo = stub.sentPhotos[0]!;
   const { data, width, height } = bmpToRgba(photo.bytes);
+  expect(hasPayNowQrLogo(data, width)).toBe(true);
   const result = jsQR(data, width, height);
   expect(result).not.toBeNull();
   return { payload: result!.data, caption: photo.caption };
@@ -2657,6 +2659,7 @@ describe('Split_PayNow_Bot group claiming', () => {
   describe('taking the QR early', () => {
     const decode = (photo: { bytes: Uint8Array }) => {
       const { data, width, height } = bmpToRgba(photo.bytes);
+      expect(hasPayNowQrLogo(data, width)).toBe(true);
       return jsQR(data, width, height)!.data;
     };
     const claimText = () =>

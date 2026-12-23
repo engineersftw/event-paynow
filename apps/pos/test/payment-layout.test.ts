@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import jsQR from 'jsqr';
 import { chromium } from 'playwright';
+import { PNG } from 'pngjs';
 import { test } from 'vitest';
 import { PosRepository } from '../src/repository';
 import { stylesheet } from '../src/view';
@@ -82,9 +84,10 @@ test.skipIf(!testDatabaseUrl)('payment page leads with amount and description', 
   assert.doesNotMatch(bare, /class="description"/);
   order(bare, ['class="total"', 'class="payment-qr"', 'class="payment-meta"']);
 
-  const cash = await get(
-    (await open({ description: 'Tip', payment_method: 'cash' }, '/payments/checkout')).path
-  );
+  const cashPath = (
+    await open({ description: 'Tip', payment_method: 'cash' }, '/payments/checkout')
+  ).path;
+  const cash = await get(cashPath);
   order(cash, ['class="total"', 'class="description"', 'class="payment-meta"', 'New sale']);
   assert.doesNotMatch(cash, /payment-qr/);
 
@@ -126,6 +129,15 @@ test.skipIf(!testDatabaseUrl)('payment page leads with amount and description', 
       );
       const box = await page.locator('.total').boundingBox();
       assert.ok(box && box.y + box.height < 650, `${locale} amount below the fold`);
+      const qrSvg = page.locator('.payment-qr svg');
+      const qrDimensions = await qrSvg.boundingBox();
+      assert.ok(qrDimensions && Math.abs(qrDimensions.width - qrDimensions.height) < 1);
+      assert.equal(await qrSvg.locator('path[fill="rgb(148,28,128)"]').count(), 1);
+      const { data, width, height } = PNG.sync.read(await qrSvg.screenshot());
+      const decoded = jsQR(Uint8ClampedArray.from(data), width, height)?.data;
+      assert.ok(decoded);
+      assert.ok(decoded.includes('540519.00'));
+      assert.ok(decoded.includes(pending.path.split('/').at(-1)!));
       const qr = await page.locator('.payment-qr').boundingBox();
       const meta = await page.locator('.payment-meta').boundingBox();
       assert.ok(qr && meta && meta.y > qr.y + qr.height, `${locale} details not below the QR`);
@@ -137,6 +149,10 @@ test.skipIf(!testDatabaseUrl)('payment page leads with amount and description', 
           1
         );
       }
+    }
+    for (const path of [cashPath, received.path, voided.path]) {
+      await page.goto(app.origin + path);
+      assert.equal(await page.locator('.payment-qr svg').count(), 0);
     }
   } finally {
     await browser.close();

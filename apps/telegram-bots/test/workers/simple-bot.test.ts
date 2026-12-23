@@ -10,6 +10,7 @@ import {
   bmpToRgba,
   callbackUpdate,
   groupTextUpdate,
+  hasPayNowQrLogo,
   TEST_BOT_INFO,
   TelegramStub,
   textUpdate,
@@ -49,6 +50,7 @@ function decode() {
   const photo = stub.sentPhotos[0]!;
   expect(photo.filename).toBe('paynow-qr.png');
   const { data, width, height } = bmpToRgba(photo.bytes);
+  expect(hasPayNowQrLogo(data, width)).toBe(true);
   const result = jsQR(data, width, height);
   expect(result).not.toBeNull();
   return { payload: result!.data, caption: photo.caption };

@@ -213,7 +213,7 @@ importers:
 
   apps/pos:
     dependencies:
-      '@event-paynow/paynow-qr':
+      '@engineersftw/paynow-qr':
         specifier: workspace:*
         version: link:../../libs/paynow-qr
       dotenv:
@@ -268,7 +268,7 @@ importers:
 
   apps/telegram-bots:
     dependencies:
-      '@event-paynow/paynow-qr':
+      '@engineersftw/paynow-qr':
         specifier: workspace:*
         version: link:../../libs/paynow-qr
       drizzle-orm:

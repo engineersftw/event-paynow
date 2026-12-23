@@ -1,8 +1,12 @@
 {
-  "name": "@event-paynow/paynow-qr",
+  "name": "@engineersftw/paynow-qr",
   "version": "0.0.1",
-  "private": true,
+  "license": "MIT",
   "type": "module",
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
@@ -14,7 +18,9 @@
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "!dist/paynow-logo.*",
+    "THIRD_PARTY_NOTICES"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.json"

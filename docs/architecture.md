@@ -178,7 +178,7 @@ A hidden command in Event PayNow Bot, answered only in private chats and only fo
 - Fetches open events for the chat+topic (1 event auto-advances, N shows a picker, 0 prompts `/init`)
 - Steps: event → payer PayNow proxy (required) → payer display name (optional, skippable) → amount → Confirm/Cancel summary (event, payer, pay-to, amount)
 - Nothing is persisted or rendered until Confirm, which claims the conversation through the DO's atomic `/claim`
-- Creates the payment (payee and payer snapshotted, event name as description), renders the SGQR PayNow QR (PayNow logo, detail text band; uploaded as a PNG through `qrPhoto`, converted from the renderer's BMP) via `sendPhoto`
+- Creates the payment (payee and payer snapshotted, event name as description), renders the SGQR PayNow QR (detail text band; uploaded as a PNG through `qrPhoto`, converted from the renderer's BMP) via `sendPhoto`
 - If the QR cannot be delivered after the payment row exists, the payment is voided
 - Caption: `description / SGD amount / ref / Payer: <name> / hint` (name only, never the number)
 - QR photo carries ✓ Received and ✖ Void; both replace the photo with a text status line
@@ -345,7 +345,7 @@ paybacks (
 
 ### Shared PayNow QR package
 
-The Worker, Pages and POS generate SGQR images through `@event-paynow/paynow-qr`. The explainer uses the separate `/node` renderer.
+The Worker, Pages and POS generate SGQR images through `@engineersftw/paynow-qr`. The explainer uses the separate `/node` renderer.
 
 - **TLV encoder** (`tlv.ts`): Encodes EMVCo TLV fields
 - **CRC16 calculator** (`tlv.ts`): CRC16-CCITT-FALSE checksum
@@ -353,7 +353,7 @@ The Worker, Pages and POS generate SGQR images through `@event-paynow/paynow-qr`
 - **Amount parser** (`amount.ts`): Converts dollars to integer cents
 - **Proxy validation** (`proxy-validation.ts`): Validates mobile/UEN format
 - **Ref generator** (`proxy-validation.ts`): 10-char base32 reference
-- **QR renderer** (`qr-render.ts`): Renders QR as BMP on both runtimes; overlays the PayNow logo in the center (EC level H); `renderQrPng(payload, lines)` appends a white text band below the QR with the payment details
+- **QR renderer** (`qr-render.ts`) outputs BMP in Workers and Node.js. The Telegram payment PNG helper supplies the app-owned center logo for bot photos and Pages images. The renderer uses error correction level H and can append a white detail band below the QR.
 - **Text band** (`text-band.ts`, `font-atlas.ts`): anti-aliased proportional DejaVu Sans glyphs (pre-rendered by `libs/paynow-qr/scripts/generate-font.py`) for that band; non-ASCII draws as `?`, long lines are shortened with an ellipsis by measured width
 
 **Key behavior**: Runtime-agnostic - no Node APIs, runs in both vitest and Workers isolate.
@@ -415,7 +415,7 @@ Handler claims the conversation (DO POST /claim); a second tap gets 409 and does
   ↓
 Handler creates the payment (status 'pending', payee and payer snapshotted)
   ↓
-Handler builds the SGQR payload, renders the QR (logo + detail text) and sends it as a PNG with ✓ Received / ✖ Void
+Handler builds the SGQR payload, renders the QR (with detail text) and sends it as a PNG with ✓ Received / ✖ Void
   ↓  (if delivery fails, the new payment is voided)
 User taps ✓ Received  →  pending-only CAS to 'received', photo replaced by a status line
 User taps ✖ Void      →  pending-only CAS to 'voided', photo replaced by a 🚫 line

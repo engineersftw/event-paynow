@@ -1,7 +1,9 @@
 import jsQR from 'jsqr';
+import { PNG } from 'pngjs';
 import { describe, expect, it } from 'vitest';
-import { LOGO_COLOR } from '../src/paynow-logo.js';
+import type { QrLogo } from '../src/qr-layout.js';
 import { renderQrPng } from '../src/qr-render.js';
+import { renderQrPngBuffer } from '../src/qr-render-node.js';
 
 /**
  * BMP (24-bit) → RGBA, mirroring test/workers/harness.ts so jsQR can decode
@@ -36,17 +38,24 @@ function bmpToRgba(bytes: Uint8Array): {
   return { data, width, height };
 }
 
+const logo: QrLogo = {
+  width: 3,
+  height: 2,
+  mask: Uint8Array.of(1, 0, 1, 0, 1, 0),
+  color: [90, 20, 120],
+};
+
 function isLogoColor(r: number, g: number, b: number): boolean {
-  const [lr, lg, lb] = LOGO_COLOR;
+  const [lr, lg, lb] = logo.color!;
   return Math.abs(r - lr) < 40 && Math.abs(g - lg) < 40 && Math.abs(b - lb) < 40;
 }
 
-describe('renderQrPng — PayNow logo overlay', () => {
+describe('consumer-provided QR overlay', () => {
   const payload =
     '00020101021226490009SG.PAYNOW010100211+6591234567030100507INV-001520400005303702540512.505802SG5912ACME PTE LTD6009Singapore62160112Dinner split63041AAF';
 
-  it('overlays the PayNow logo in the center without breaking jsQR decoding', async () => {
-    const bmp = await renderQrPng(payload);
+  it('overlays the supplied logo in the center without breaking jsQR decoding', async () => {
+    const bmp = await renderQrPng(payload, [], logo);
     const { data, width, height } = bmpToRgba(bmp);
 
     // Still decodes back to the exact payload with the logo overlaid.
@@ -56,10 +65,10 @@ describe('renderQrPng — PayNow logo overlay', () => {
   });
 
   it('places logo-colored pixels in the center region', async () => {
-    const bmp = await renderQrPng(payload);
+    const bmp = await renderQrPng(payload, [], logo);
     const { data, width, height } = bmpToRgba(bmp);
 
-    // Count PayNow-color pixels within the central quarter.
+    // Count logo-colored pixels within the central quarter.
     let logoPixels = 0;
     const cx = width / 2;
     const cy = height / 2;
@@ -77,10 +86,10 @@ describe('renderQrPng — PayNow logo overlay', () => {
   });
 
   it('keeps the surrounding QR black/white outside the logo clear box', async () => {
-    const bmp = await renderQrPng(payload);
+    const bmp = await renderQrPng(payload, [], logo);
     const { data, width, height } = bmpToRgba(bmp);
 
-    // Top-left corner region should contain only pure black/white (no PayNow color).
+    // Top-left corner region should contain only pure black/white (no overlay color).
     let brand = 0;
     for (let y = 0; y < height / 5; y++) {
       for (let x = 0; x < width / 5; x++) {
@@ -93,10 +102,28 @@ describe('renderQrPng — PayNow logo overlay', () => {
     expect(brand).toBe(0);
   });
 
+  it('leaves the default BMP unbranded and ignores a transparent mask', async () => {
+    const plain = await renderQrPng(payload);
+    expect(await renderQrPng(payload, [], { ...logo, mask: new Uint8Array(6) })).toEqual(plain);
+    const { data, width, height } = bmpToRgba(plain);
+    expect(data.every((value) => value === 0 || value === 255)).toBe(true);
+    expect(jsQR(data, width, height)?.data).toBe(payload);
+  });
+
+  it('renders a supplied logo into a decodable Node PNG', async () => {
+    const { data, width, height } = PNG.sync.read(await renderQrPngBuffer(payload, logo));
+    expect(jsQR(Uint8ClampedArray.from(data), width, height)?.data).toBe(payload);
+    expect(data.some((value) => value === 90)).toBe(true);
+  });
+
+  it('rejects mismatched mask dimensions', async () => {
+    await expect(renderQrPng(payload, [], { ...logo, height: 1 })).rejects.toThrow(RangeError);
+  });
+
   it('still decodes for short, medium and long payloads', async () => {
     for (const extra of [0, 40, 120]) {
       const long = payload.slice(0, -4) + 'x'.repeat(extra);
-      const { data, width, height } = bmpToRgba(await renderQrPng(long));
+      const { data, width, height } = bmpToRgba(await renderQrPng(long, [], logo));
       expect(jsQR(data, width, height)?.data, `extra=${extra}`).toBe(long);
     }
   });

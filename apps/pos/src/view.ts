@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { formatCents, MAX_CENTS } from '@event-paynow/paynow-qr';
+import { formatCents, MAX_CENTS } from '@engineersftw/paynow-qr';
 import { posIcon, posLogo, posPreview } from './brand';
 import { initializeCounterNavigation } from './counter-navigation';
 import { type CounterReply, counterViewHeader, counterViewVersion } from './counter-view';

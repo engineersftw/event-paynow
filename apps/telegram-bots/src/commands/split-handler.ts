@@ -4,7 +4,7 @@ import {
   formatCents,
   parseAmount,
   truncateAnsi,
-} from '@event-paynow/paynow-qr';
+} from '@engineersftw/paynow-qr';
 import type { Api, Context } from 'grammy';
 import { InlineKeyboard } from 'grammy';
 import type { Message } from 'grammy/types';

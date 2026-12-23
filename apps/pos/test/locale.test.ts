@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { paymentReferenceFromPayload, renderQrSvg } from '@event-paynow/paynow-qr';
+import { paymentReferenceFromPayload, renderQrSvg } from '@engineersftw/paynow-qr';
 import jsQR from 'jsqr';
 import { chromium } from 'playwright';
 import { PNG } from 'pngjs';
 import { test } from 'vitest';
 import { languageNames, languageShort, messages } from '../src/locale';
+import { payNowQrLogo } from '../src/paynow-qr-logo';
 import { PosRepository } from '../src/repository';
 import { testDatabase, testDatabaseUrl } from './database';
 import { httpApp, responseCookie } from './http';
@@ -186,7 +187,7 @@ test.skipIf(!testDatabaseUrl)(
     const { data, width, height } = PNG.sync.read(png);
     const qr = jsQR(Uint8ClampedArray.from(data), width, height)?.data;
     assert.ok(qr);
-    assert.equal(svg, renderQrSvg(qr));
+    assert.equal(svg, renderQrSvg(qr, payNowQrLogo));
     assert.equal(paymentReferenceFromPayload(qr), payment.reference);
     assert.match(qr, /0211\+6591234567/);
     assert.match(qr, /540512\.50/);

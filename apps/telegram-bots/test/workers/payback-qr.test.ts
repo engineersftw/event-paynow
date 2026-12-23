@@ -9,6 +9,7 @@ import {
   applyTestSchema,
   bmpToRgba,
   callbackUpdate,
+  hasPayNowQrLogo,
   TEST_BOT_INFO,
   TelegramStub,
   textUpdate,
@@ -126,6 +127,7 @@ describe('payback QR end-to-end (task 7.3)', () => {
 
     // --- QR bytes decode back to the stored payload -------------------------
     const { data, width, height } = bmpToRgba(photo.bytes);
+    expect(hasPayNowQrLogo(data, width)).toBe(true);
     const decoded = jsQR(data, width, height);
     expect(decoded).not.toBeNull();
     const payload = decoded!.data;

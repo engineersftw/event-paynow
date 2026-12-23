@@ -1,4 +1,4 @@
-import { detectProxyType, formatCents, parseAmount } from '@event-paynow/paynow-qr';
+import { detectProxyType, formatCents, parseAmount } from '@engineersftw/paynow-qr';
 import type { Context } from 'grammy';
 import { InlineKeyboard } from 'grammy';
 import type { EventRepository, PayeeType, Payment, Repository } from '../db/repository.js';

@@ -1,9 +1,10 @@
 import { env } from 'cloudflare:test';
+import jsQR from 'jsqr';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { D1EventRepository, D1Repository } from '../../src/db/drizzle-repository';
 import { signSession } from '../../src/web/auth';
 import { handleWeb, type WebEnv } from '../../src/web/handler';
-import { applyTestSchema } from './harness';
+import { applyTestSchema, bmpToRgba, hasPayNowQrLogo, pngToBmp } from './harness';
 
 const webEnv: WebEnv = {
   paynow_db: env.paynow_db,
@@ -123,9 +124,8 @@ describe('create a payment request', () => {
     expect(payment.posted).toBe(true);
     const photo = tg.posts[0]!.get('photo') as File; // a PNG, as the bots send it
     expect(photo.name).toBe('paynow-qr.png');
-    expect(new Uint8Array(await photo.arrayBuffer()).slice(1, 4)).toEqual(
-      new Uint8Array([0x50, 0x4e, 0x47])
-    );
+    const png = new Uint8Array(await photo.arrayBuffer());
+    expect(png.slice(1, 4)).toEqual(new Uint8Array([0x50, 0x4e, 0x47]));
 
     const stored = (await repo.getPaymentByRef(payment.ref))!;
     expect(stored).toMatchObject({
@@ -139,6 +139,10 @@ describe('create a payment request', () => {
       payeeValue: '+6591110000',
     });
     expect(stored.qrPayload).not.toContain('+6598887777');
+    const { data, width, height } = bmpToRgba(await pngToBmp(png));
+    expect(hasPayNowQrLogo(data, width)).toBe(true);
+    expect(jsQR(data, width, height)?.data).toBe(stored.qrPayload);
+    expect(height).toBeGreaterThan(width);
 
     expect(tg.posts).toHaveLength(1);
     const form = tg.posts[0]!;
@@ -232,9 +236,12 @@ describe('payment QR image', () => {
     const ok = await get(`/api/events/${e.ref}/payments/${p.ref}/qr`);
     expect(ok.status).toBe(200);
     expect(ok.headers.get('Content-Type')).toBe('image/png');
-    expect([...new Uint8Array(await ok.arrayBuffer()).subarray(0, 4)]).toEqual([
-      0x89, 0x50, 0x4e, 0x47,
-    ]);
+    const png = new Uint8Array(await ok.arrayBuffer());
+    expect([...png.subarray(0, 4)]).toEqual([0x89, 0x50, 0x4e, 0x47]);
+    const { data, width, height } = bmpToRgba(await pngToBmp(png));
+    expect(hasPayNowQrLogo(data, width)).toBe(true);
+    expect(jsQR(data, width, height)?.data).toBe(p.qrPayload);
+    expect(height).toBeGreaterThan(width);
 
     expect((await get(`/api/events/${other.ref}/payments/${p.ref}/qr`)).status).toBe(404);
     expect(

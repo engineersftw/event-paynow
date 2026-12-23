@@ -1,38 +1,17 @@
-import { isLogoOpaque, LOGO_COLOR, logoHeight, logoWidth } from './paynow-logo.js';
-import { qrLayout } from './qr-layout.js';
+import { logoLayout, type QrLogo, qrLayout } from './qr-layout.js';
 import { bandHeight, renderTextBand } from './text-band.js';
 
 /**
- * Render a payload string as a QR code BMP image (Uint8Array) with the PayNow
- * logo overlaid in the center.
- *
- * Uses error correction level H (30% recovery) so the center logo can be
- * recovered by scanners. Pure JS — no canvas, no Buffer, runs in Workers
- * isolate and in Node identically.
- *
- * BMP chosen for simplicity (no zlib/deflate needed for PNG).
- * Telegram accepts BMP in sendPhoto.
- *
- * @param payload - The EMVCo/SGQR payload string to encode.
- * @param lines - Optional detail lines drawn as black text in a white band below the QR.
- * @returns BMP image as Uint8Array.
+ * Render a payload as a BMP image. Optional detail lines appear below the QR.
+ * Uses error correction level H and works in Node.js and Workers.
  */
-export async function renderQrPng(payload: string, lines: string[] = []): Promise<Uint8Array> {
-  const {
-    qr,
-    moduleCount,
-    margin,
-    centerX,
-    centerY,
-    logoBoxW,
-    logoBoxH,
-    halfLogoW,
-    halfLogoH,
-    halfClearW,
-    halfClearH,
-  } = qrLayout(payload);
-  // 8 px/module (design §3: 8–12) keeps the uncompressed BMP under 1MB even at
-  // error-correction level H + the center logo overlay.
+export async function renderQrPng(
+  payload: string,
+  lines: string[] = [],
+  logo?: QrLogo
+): Promise<Uint8Array> {
+  const { qr, moduleCount, margin } = qrLayout(payload);
+  const artwork = logo && logoLayout(logo, moduleCount);
   const scale = 8;
 
   const imageSize = moduleCount + margin * 2;
@@ -79,8 +58,6 @@ export async function renderQrPng(payload: string, lines: string[] = []): Promis
   view.setUint32(46, 0, true); // colors in palette
   view.setUint32(50, 0, true); // important colors
 
-  const [logoR, logoG, logoB] = LOGO_COLOR;
-
   // Pixel data (24-bit BGR, top-down)
   let offset = 54;
   for (let y = 0; y < height; y++) {
@@ -105,29 +82,32 @@ export async function renderQrPng(payload: string, lines: string[] = []): Promis
       let g = 255;
       let b = 255;
 
-      const dx = fx - centerX;
-      const dy = fy - centerY;
-
-      if (Math.abs(dx) < halfClearW && Math.abs(dy) < halfClearH) {
-        // Inside the white clear box behind the logo.
-        if (Math.abs(dx) < halfLogoW && Math.abs(dy) < halfLogoH) {
-          // Sample the logo mask and draw the brand color where opaque.
-          const u = (dx + halfLogoW) / logoBoxW;
-          const v = (dy + halfLogoH) / logoBoxH;
-          const lx = Math.min(logoWidth - 1, Math.max(0, Math.floor(u * logoWidth)));
-          const ly = Math.min(logoHeight - 1, Math.max(0, Math.floor(v * logoHeight)));
-          if (isLogoOpaque(lx, ly)) {
-            r = logoR;
-            g = logoG;
-            b = logoB;
-          }
+      if (
+        artwork &&
+        fx >= artwork.x - 1 &&
+        fx < artwork.x - 1 + artwork.clearWidth &&
+        fy >= artwork.y - 1 &&
+        fy < artwork.y - 1 + artwork.clearHeight
+      ) {
+        const lx = Math.floor((fx - artwork.x) / artwork.scale);
+        const ly = Math.floor((fy - artwork.y) / artwork.scale);
+        if (
+          lx >= 0 &&
+          lx < artwork.width &&
+          ly >= 0 &&
+          ly < artwork.height &&
+          artwork.mask[ly * artwork.width + lx]
+        ) {
+          [r, g, b] = artwork.color;
         }
-      } else if (moduleY >= 0 && moduleY < moduleCount && moduleX >= 0 && moduleX < moduleCount) {
-        if (qr.isDark(moduleY, moduleX)) {
-          r = 0;
-          g = 0;
-          b = 0;
-        }
+      } else if (
+        moduleY >= 0 &&
+        moduleY < moduleCount &&
+        moduleX >= 0 &&
+        moduleX < moduleCount &&
+        qr.isDark(moduleY, moduleX)
+      ) {
+        r = g = b = 0;
       }
 
       // BMP is BGR
