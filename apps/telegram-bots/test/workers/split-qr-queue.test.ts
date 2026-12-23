@@ -1,5 +1,5 @@
 import { env } from 'cloudflare:test';
-import { buildPayNowPayload } from '@engineersftw/paynow-qr';
+import { buildPayNowPayload } from '@engineersftw/sg-payment-qr';
 import type { Update } from 'grammy/types';
 import jsQR from 'jsqr';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';

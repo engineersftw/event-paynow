@@ -55,6 +55,18 @@ test.skipIf(!testDatabaseUrl)('every page ends with one attribution footer', asy
     english,
     /<span>Built by <a href="https:\/\/linkedin\.com\/in\/miccheng" target="_blank" rel="noopener noreferrer">Michael Cheng<\/a>, Claude Code AI &amp; ChatGPT Codex\.<\/span> <span><a href="https:\/\/github\.com\/engineersftw\/event-paynow" target="_blank" rel="noopener noreferrer">Open Source<\/a> with ❤️\.<\/span>/
   );
+  assert.match(
+    english,
+    /<span>PayNow is a registered trademark of ABS\. This is an independent open-source project, not affiliated with or endorsed by ABS or any bank\.<\/span><\/footer>/
+  );
+  for (const [locale, wording] of [
+    ['zh-Hans-SG', 'PayNow 是 ABS 的注册商标。'],
+    ['ms-SG', 'PayNow ialah tanda dagangan berdaftar ABS.'],
+    ['ta-SG', 'PayNow என்பது ABS-இன் பதிவு செய்யப்பட்ட வர்த்தக முத்திரை.'],
+  ] as const) {
+    const html = await (await app.get('/', `${session}; pos_locale=${locale}`)).text();
+    assert.equal(html.split(wording).length - 1, 1, locale);
+  }
   const chinese = await (await app.get('/', `${session}; pos_locale=zh-Hans-SG`)).text();
   assert.match(chinese, /由 <a [^>]*>Michael Cheng<\/a>、Claude Code AI 与 ChatGPT Codex 打造。/);
   assert.match(chinese, />开源<\/a>，用 ❤️ 制作。/);

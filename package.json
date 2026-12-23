@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "qr:build": "pnpm --filter @engineersftw/paynow-qr build",
+    "qr:build": "pnpm --filter @engineersftw/sg-payment-qr build",
     "build": "pnpm --filter @event-paynow/telegram-bots run build",
     "lint": "biome lint .",
     "format": "biome format --write .",

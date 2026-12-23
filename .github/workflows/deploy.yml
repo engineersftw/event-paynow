@@ -1,7 +1,7 @@
 name: Deploy
 
 # Deploys from main only, and only the part whose files changed:
-#   Shared -> libs/paynow-qr/, package.json, pnpm-lock.yaml, pnpm-workspace.yaml, tsconfig.json
+#   Shared -> libs/sg-payment-qr/, package.json, pnpm-lock.yaml, pnpm-workspace.yaml, tsconfig.json
 #   Worker -> apps/telegram-bots/src/ (except src/web/), Worker config, shared files
 #   Pages  -> apps/telegram-bots/web/ and its imported source, shared files
 #   Migrate -> anything under apps/telegram-bots/drizzle/ (runs first; Worker and Pages wait for it, and are skipped
@@ -53,12 +53,12 @@ jobs:
           else
             echo "migrate=false" >> "$GITHUB_OUTPUT"
           fi
-          if echo "$files" | grep -Ev '^apps/telegram-bots/src/web/' | grep -Eq '^(libs/paynow-qr/|apps/telegram-bots/(src/|wrangler\.toml$|package\.json$|tsconfig\.json$)|package\.json$|pnpm-(lock|workspace)\.yaml$|tsconfig\.json$)'; then
+          if echo "$files" | grep -Ev '^apps/telegram-bots/src/web/' | grep -Eq '^(libs/sg-payment-qr/|apps/telegram-bots/(src/|wrangler\.toml$|package\.json$|tsconfig\.json$)|package\.json$|pnpm-(lock|workspace)\.yaml$|tsconfig\.json$)'; then
             echo "worker=true" >> "$GITHUB_OUTPUT"
           else
             echo "worker=false" >> "$GITHUB_OUTPUT"
           fi
-          if echo "$files" | grep -Eq '^(libs/paynow-qr/|apps/telegram-bots/(web/|src/(web|db|payments|access)/|src/commands/payer-label\.ts$|package\.json$|tsconfig\.json$)|package\.json$|pnpm-(lock|workspace)\.yaml$|tsconfig\.json$)'; then
+          if echo "$files" | grep -Eq '^(libs/sg-payment-qr/|apps/telegram-bots/(web/|src/(web|db|payments|access)/|src/commands/payer-label\.ts$|package\.json$|tsconfig\.json$)|package\.json$|pnpm-(lock|workspace)\.yaml$|tsconfig\.json$)'; then
             echo "pages=true" >> "$GITHUB_OUTPUT"
           else
             echo "pages=false" >> "$GITHUB_OUTPUT"

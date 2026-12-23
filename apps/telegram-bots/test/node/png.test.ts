@@ -1,4 +1,4 @@
-import { bmpToPng, renderQrPng } from '@engineersftw/paynow-qr';
+import { bmpToPng, renderQrPng } from '@engineersftw/sg-payment-qr';
 import jsQR from 'jsqr';
 import { PNG } from 'pngjs';
 import { describe, expect, it } from 'vitest';

@@ -1,4 +1,4 @@
-import { renderQrPng } from '@engineersftw/paynow-qr';
+import { renderQrPng } from '@engineersftw/sg-payment-qr';
 import { describe, expect, it } from 'vitest';
 
 describe('renderQrPng', () => {

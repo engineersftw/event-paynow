@@ -1,4 +1,4 @@
-import type { QrLogo } from '@engineersftw/paynow-qr';
+import type { QrLogo } from '@engineersftw/sg-payment-qr';
 
 // Existing PayNow brand PNG mask from the QR renderer. The 963×596 opaque
 // bounds were downsampled to 128×79 and packed row by row, most significant bit first.

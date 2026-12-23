@@ -1,4 +1,4 @@
-import { formatCents } from '@engineersftw/paynow-qr';
+import { formatCents } from '@engineersftw/sg-payment-qr';
 import { InlineKeyboard } from 'grammy';
 import type { ConversationState } from '../worker/conversation-do';
 import { type Claimer, claimerName, MAX_CLAIMERS, type Receipt } from './receipt';

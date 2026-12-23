@@ -1,4 +1,9 @@
-import { detectProxyType, generateRef, isValidUEN, normalizeMobile } from '@engineersftw/paynow-qr';
+import {
+  detectProxyType,
+  generateRef,
+  isValidUEN,
+  normalizeMobile,
+} from '@engineersftw/sg-payment-qr';
 import { describe, expect, it } from 'vitest';
 
 describe('Proxy Validation', () => {

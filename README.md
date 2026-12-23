@@ -2,6 +2,8 @@
 
 # Event-PayNow Bot
 
+> PayNow is a registered trademark of ABS. This is an independent open-source project, not affiliated with or endorsed by ABS or any bank.
+
 A Telegram bot on Cloudflare Workers that generates SGQR PayNow QR codes for collecting payments, tracks receipts, and supports paybacks.
 
 ## Features
@@ -67,7 +69,7 @@ cd event-paynow
 pnpm install --frozen-lockfile
 ```
 
-Run workspace commands from the repository root. The three Telegram bots and their Pages project live in [apps/telegram-bots](apps/telegram-bots). The bots, Pages and POS use the shared [PayNow QR package](libs/paynow-qr/README.md). Use `pnpm run build` for the Worker and Pages type-checks and `pnpm --filter paynow-pos build` for the standalone POS. The Telegram bots and Pages use the app-owned [PayNow mask](apps/telegram-bots/src/payments/paynow-qr-logo.ts) for chat photos and web payment and payback images. POS keeps a matching copy for its inline and downloadable QRs.
+Run workspace commands from the repository root. The three Telegram bots and their Pages project live in [apps/telegram-bots](apps/telegram-bots). The bots, Pages and POS use the shared [PayNow QR package](libs/sg-payment-qr/README.md). Use `pnpm run build` for the Worker and Pages type-checks and `pnpm --filter paynow-pos build` for the standalone POS. The Telegram bots and Pages use the app-owned [PayNow mask](apps/telegram-bots/src/payments/paynow-qr-logo.ts) for chat photos and web payment and payback images. POS keeps a matching copy for its inline and downloadable QRs.
 
 ### 2. Cloudflare setup
 
@@ -318,7 +320,7 @@ apps/telegram-bots/
 ├── drizzle/               # D1 migrations, including the original baseline filename
 ├── scripts/               # Explainer video and Split bot preview generation
 └── wrangler.toml          # Shared Worker configuration
-libs/paynow-qr/            # Shared PayNow payloads, QR rendering, and payment helpers
+libs/sg-payment-qr/            # Shared PayNow payloads, QR rendering, and payment helpers
 apps/pos/                  # Standalone PayNow checkout app
 .github/workflows/         # Workspace CI and Cloudflare deployment
 docs/                      # Architecture, testing, and code review
@@ -345,7 +347,7 @@ openspec/                  # Main specs and archived changes
 
 Two vitest pools:
 
-1. **Node pool** (`apps/telegram-bots/test/node/` and `libs/paynow-qr/test/`): Runtime-agnostic core (SGQR, amount parsing, proxy validation, QR rendering)
+1. **Node pool** (`apps/telegram-bots/test/node/` and `libs/sg-payment-qr/test/`): Runtime-agnostic core (SGQR, amount parsing, proxy validation, QR rendering)
 2. **Workers pool** (`apps/telegram-bots/test/workers/`): Worker-runtime integration (D1, DO, webhook, integration)
 
 ```bash

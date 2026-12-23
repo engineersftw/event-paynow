@@ -4,12 +4,12 @@ WORKDIR /workspace
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.json ./
 COPY apps/pos/package.json apps/pos/package.json
 COPY apps/telegram-bots/package.json apps/telegram-bots/package.json
-COPY libs/paynow-qr/package.json libs/paynow-qr/package.json
+COPY libs/sg-payment-qr/package.json libs/sg-payment-qr/package.json
 RUN npm install --global "$(node -p 'require("./package.json").packageManager')" \
     && pnpm --filter 'paynow-pos...' install --frozen-lockfile
 
 COPY apps/pos/ apps/pos/
-COPY libs/paynow-qr/ libs/paynow-qr/
+COPY libs/sg-payment-qr/ libs/sg-payment-qr/
 RUN pnpm --filter paynow-pos build \
     && pnpm --filter paynow-pos pm deploy --prod /release
 

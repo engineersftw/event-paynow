@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { paymentReferenceFromPayload, renderQrSvg } from '@engineersftw/paynow-qr';
+import { paymentReferenceFromPayload, renderQrSvg } from '@engineersftw/sg-payment-qr';
 import jsQR from 'jsqr';
 import { chromium } from 'playwright';
 import { PNG } from 'pngjs';

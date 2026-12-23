@@ -1,5 +1,7 @@
 # PayNow POS
 
+> PayNow is a registered trademark of ABS. This is an independent open-source project, not affiliated with or endorsed by ABS or any bank.
+
 <p align="center"><img src="./public/paynow-pos-logo.webp" alt="event-paynow bot logo"></p>
 
 
@@ -140,7 +142,7 @@ Keep the database connection string and OAuth client secret in the host's secret
 
 Generate new SQL migrations from the workspace root with `pnpm --filter paynow-pos db:generate` after changing the PostgreSQL schema in `apps/pos/src/schema.ts`. Review the generated SQL and commit it with the Drizzle metadata under `apps/pos/migrations/`. Keep references to POS tables schema-relative so the migration also works in isolated test schemas.
 
-Build from the workspace root. If your hosting configuration builds from a checkout path, use `apps/pos/` for the POS source. The POS build compiles the shared `@engineersftw/paynow-qr` package first.
+Build from the workspace root. If your hosting configuration builds from a checkout path, use `apps/pos/` for the POS source. The POS build compiles the shared `@engineersftw/sg-payment-qr` package first.
 
 ```sh
 pnpm install --frozen-lockfile

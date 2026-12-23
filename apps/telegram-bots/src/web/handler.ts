@@ -3,7 +3,7 @@ import {
   formatCents,
   parseAmount,
   paymentReferenceFromPayload,
-} from '@engineersftw/paynow-qr';
+} from '@engineersftw/sg-payment-qr';
 import { isChatAdmin } from '../access/chat-admin';
 import { verifyInitData } from '../access/init-data';
 import { captionPart, recipientName } from '../commands/payer-label';

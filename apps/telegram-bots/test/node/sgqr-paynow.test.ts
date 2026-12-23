@@ -2,7 +2,7 @@ import {
   buildPayNowPayload,
   paymentReferenceFromPayload,
   truncateAnsi,
-} from '@engineersftw/paynow-qr';
+} from '@engineersftw/sg-payment-qr';
 import { describe, expect, it } from 'vitest';
 
 describe('truncateAnsi', () => {
@@ -83,7 +83,7 @@ describe('buildPayNowPayload — mobile proxy', () => {
     const crcPart = payload.slice(-4);
     const beforeCrc = payload.slice(0, -4); // includes "6304"
     // Import crc16
-    const { crc16 } = await import('@engineersftw/paynow-qr');
+    const { crc16 } = await import('@engineersftw/sg-payment-qr');
     expect(crc16(beforeCrc)).toBe(crcPart);
   });
 });
