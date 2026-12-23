@@ -26,7 +26,7 @@ Tests live in `test/node/**/*.test.ts`.
 
 Handler tests that need to see which lines are drawn on a QR image wrap the real renderer:
 ```ts
-vi.mock(import('@event-paynow/paynow-qr'), async (importOriginal) => {
+vi.mock(import('@engineersftw/paynow-qr'), async (importOriginal) => {
   const actual = await importOriginal();
   return { ...actual, renderQrPng: vi.fn(actual.renderQrPng) };
 });

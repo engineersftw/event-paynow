@@ -1175,7 +1175,7 @@ Store settings SHALL list the active shop's tags with the number of sales using 
 
 ### Requirement: The pending PayNow payment page draws its QR as inline SVG
 
-The page for a pending PayNow payment SHALL draw the QR as an inline vector image carrying the same payload, error correction, quiet zone and PayNow logo as the downloadable QR image. The image SHALL have an accessible name that states the amount to pay. The page SHALL NOT embed the QR as a base64 raster image and SHALL NOT need a policy exception to display it. The QR image address for a payment SHALL keep working for members of the shop.
+The page for a pending PayNow payment SHALL draw the QR as an inline vector image carrying the same payload, error correction, quiet zone and app-supplied PayNow logo as the downloadable QR image. The image SHALL have an accessible name that states the amount to pay. The page SHALL NOT embed the QR as a base64 raster image and SHALL NOT need a policy exception to display it. The QR image address for a payment SHALL keep working for members of the shop.
 
 #### Scenario: A pending PayNow payment is shown
 - **WHEN** a member opens a pending PayNow payment
@@ -1193,6 +1193,10 @@ The page for a pending PayNow payment SHALL draw the QR as an inline vector imag
 #### Scenario: The QR cannot be drawn
 - **WHEN** drawing the QR fails
 - **THEN** the page still shows the payment with edit and void available and logs a generic server message without the payload
+
+#### Scenario: The member downloads the payment QR
+- **WHEN** a member views and downloads the QR for the same pending payment
+- **THEN** the inline SVG and downloaded PNG show the same centered PayNow mark and decode to the same destination, amount and reference
 
 ### Requirement: Every POS page ends with an attribution footer
 

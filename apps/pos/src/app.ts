@@ -7,7 +7,7 @@ import {
   parseAmount,
   renderQrPng,
   renderQrSvg,
-} from '@event-paynow/paynow-qr';
+} from '@engineersftw/paynow-qr';
 import express, { type Request, type Response } from 'express';
 import { posIcon, posLogo, posPreview } from './brand';
 import { type CounterReply, counterViewHeader, counterViewVersion } from './counter-view';
@@ -19,6 +19,7 @@ import {
   parsePaymentTags,
   parseTagName,
 } from './payment-tags';
+import { payNowQrLogo } from './paynow-qr-logo';
 import { parseReportQuery, reportPath } from './report';
 import { reportCsvHeader, reportCsvRow } from './report-csv';
 import type { Payment, Person, PosRepository, Shop } from './repository';
@@ -153,7 +154,7 @@ function requestError(response: Response, status: number, message: string, reope
 }
 
 async function paymentQrPng(payload: string) {
-  return Buffer.from(await bmpToPng(await renderQrPng(payload)));
+  return Buffer.from(await bmpToPng(await renderQrPng(payload, [], payNowQrLogo)));
 }
 
 async function sendPaymentPage(
@@ -170,7 +171,7 @@ async function sendPaymentPage(
   const nonce = checkoutNonce(response);
   if (payment.payment_method === 'paynow' && payment.status === 'pending') {
     try {
-      qrSvg = renderQrSvg(payment.payload);
+      qrSvg = renderQrSvg(payment.payload, payNowQrLogo);
     } catch {
       // Keep edit and void available if rendering the QR fails.
       console.error('POS QR rendering failed');

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { buildPayNowPayload } from '@event-paynow/paynow-qr';
-import { renderQrPngBuffer } from '@event-paynow/paynow-qr/node';
+import { buildPayNowPayload } from '@engineersftw/paynow-qr';
+import { renderQrPngBuffer } from '@engineersftw/paynow-qr/node';
 import { describe, expect, it } from 'vitest';
 
 /** The browser decoder shipped in web/public/vendor must be a working jsQR (the same one the tests use). */

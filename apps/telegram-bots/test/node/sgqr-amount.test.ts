@@ -1,4 +1,4 @@
-import { formatCents, parseAmount } from '@event-paynow/paynow-qr';
+import { formatCents, parseAmount } from '@engineersftw/paynow-qr';
 import { describe, expect, it } from 'vitest';
 
 describe('parseAmount', () => {

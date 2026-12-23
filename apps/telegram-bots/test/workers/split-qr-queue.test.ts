@@ -1,14 +1,17 @@
 import { env } from 'cloudflare:test';
-import { buildPayNowPayload } from '@event-paynow/paynow-qr';
+import { buildPayNowPayload } from '@engineersftw/paynow-qr';
 import type { Update } from 'grammy/types';
+import jsQR from 'jsqr';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { D1UsageRepository } from '../../src/db/usage-repository';
 import { createSplitBot } from '../../src/split-bot';
 import { handleSplitQrBatch, type SplitQrMessage } from '../../src/split-qr-queue';
 import {
   applyTestSchema,
+  bmpToRgba,
   callbackUpdate,
   groupTextUpdate,
+  hasPayNowQrLogo,
   photoUpdate,
   TEST_BOT_INFO,
   TelegramStub,
@@ -202,6 +205,9 @@ describe('Split_PayNow_Bot QR queue: consumer', () => {
     expect(m.retried).toBeUndefined();
     expect(stub.sentPhotos).toHaveLength(1);
     expect(stub.sentPhotos[0]).toMatchObject({ chatId: '-42', filename: 'paynow-qr.png' });
+    const { data, width, height } = bmpToRgba(stub.sentPhotos[0]!.bytes);
+    expect(hasPayNowQrLogo(data, width)).toBe(true);
+    expect(jsQR(data, width, height)?.data).toBe(m.body.payload);
     expect(stub.sentPhotos[0]!.caption).toBe('SGD 30.00\nBob');
     const after = await new D1UsageRepository(env.paynow_db).splitSnapshot();
     expect(after.qrs.chat - before.qrs.chat).toBe(1);

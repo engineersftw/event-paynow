@@ -1,4 +1,4 @@
-import { parseAmount } from '@event-paynow/paynow-qr';
+import { parseAmount } from '@engineersftw/paynow-qr';
 
 /** Bounds for the number of people sharing a bill. */
 export const MIN_PEOPLE = 2;

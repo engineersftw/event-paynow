@@ -233,7 +233,7 @@ function parseMultipart(
 const isPng = (b: Uint8Array) => b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47;
 
 /** The inverse of `bmpToPng` for its own output (8-bit RGB, filter 0 on every row). */
-async function pngToBmp(png: Uint8Array): Promise<Uint8Array> {
+export async function pngToBmp(png: Uint8Array): Promise<Uint8Array> {
   const view = new DataView(png.buffer, png.byteOffset, png.byteLength);
   let width = 0;
   let height = 0;
@@ -661,4 +661,17 @@ export async function insertPayback(
   const result = await repo.createPaybackBounded(input);
   if (!result.ok) throw new Error(`payback refused: ${result.reason}`);
   return result.payback;
+}
+
+/** Verify the rendered mask color near the center of the square QR above its text band. */
+export function hasPayNowQrLogo(data: Uint8ClampedArray, width: number): boolean {
+  const start = Math.floor(width * 0.38);
+  const end = Math.ceil(width * 0.62);
+  for (let y = start; y < end; y++) {
+    for (let x = start; x < end; x++) {
+      const offset = (y * width + x) * 4;
+      if (data[offset] === 148 && data[offset + 1] === 28 && data[offset + 2] === 128) return true;
+    }
+  }
+  return false;
 }

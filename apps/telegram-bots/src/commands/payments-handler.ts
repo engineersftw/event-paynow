@@ -1,4 +1,4 @@
-import { formatCents } from '@event-paynow/paynow-qr';
+import { formatCents } from '@engineersftw/paynow-qr';
 import type { Context } from 'grammy';
 import { InlineKeyboard } from 'grammy';
 import type { EventRepository, PaymentStatus, Repository } from '../db/repository.js';

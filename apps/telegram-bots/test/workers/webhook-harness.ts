@@ -1,4 +1,4 @@
-import { parseAmount } from '@event-paynow/paynow-qr';
+import { parseAmount } from '@engineersftw/paynow-qr';
 import type { Bot } from 'grammy';
 import type { Update } from 'grammy/types';
 import jsQR from 'jsqr';

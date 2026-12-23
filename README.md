@@ -67,7 +67,7 @@ cd event-paynow
 pnpm install --frozen-lockfile
 ```
 
-Run workspace commands from the repository root. The three Telegram bots and their Pages project live in [apps/telegram-bots](apps/telegram-bots). The bots, Pages and POS use the shared [PayNow QR package](libs/paynow-qr/README.md). Use `pnpm run build` for the Worker and Pages type-checks and `pnpm --filter paynow-pos build` for the standalone POS.
+Run workspace commands from the repository root. The three Telegram bots and their Pages project live in [apps/telegram-bots](apps/telegram-bots). The bots, Pages and POS use the shared [PayNow QR package](libs/paynow-qr/README.md). Use `pnpm run build` for the Worker and Pages type-checks and `pnpm --filter paynow-pos build` for the standalone POS. The Telegram bots and Pages use the app-owned [PayNow mask](apps/telegram-bots/src/payments/paynow-qr-logo.ts) for chat photos and web payment and payback images. POS keeps a matching copy for its inline and downloadable QRs.
 
 ### 2. Cloudflare setup
 

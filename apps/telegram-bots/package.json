@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "qr:build": "pnpm --filter @event-paynow/paynow-qr build",
+    "qr:build": "pnpm --filter @engineersftw/paynow-qr build",
     "build": "pnpm run qr:build && tsc --noEmit && tsc -p web",
     "dev": "pnpm run qr:build && wrangler dev",
     "web:dev": "pnpm run qr:build && cd web && wrangler pages dev public --d1 paynow_db",
@@ -17,7 +17,7 @@
     "video": "pnpm run qr:build && tsx scripts/explainer/render.mjs"
   },
   "dependencies": {
-    "@event-paynow/paynow-qr": "workspace:*",
+    "@engineersftw/paynow-qr": "workspace:*",
     "drizzle-orm": "^0.45.4",
     "grammy": "^1.30.0",
     "zod": "^4.6.7"

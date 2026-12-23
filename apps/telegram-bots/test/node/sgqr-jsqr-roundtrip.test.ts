@@ -1,4 +1,4 @@
-import { renderQrPngBuffer } from '@event-paynow/paynow-qr/node';
+import { renderQrPngBuffer } from '@engineersftw/paynow-qr/node';
 import jsQR from 'jsqr';
 import { PNG } from 'pngjs';
 import { describe, expect, it } from 'vitest';

@@ -1,9 +1,10 @@
 import { env } from 'cloudflare:test';
+import jsQR from 'jsqr';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { D1EventRepository, D1Repository } from '../../src/db/drizzle-repository';
 import { signSession } from '../../src/web/auth';
 import { handleWeb, type WebEnv } from '../../src/web/handler';
-import { applyTestSchema } from './harness';
+import { applyTestSchema, bmpToRgba, hasPayNowQrLogo, pngToBmp } from './harness';
 
 const webEnv: WebEnv = {
   paynow_db: env.paynow_db,
@@ -219,6 +220,10 @@ describe('payback QR, sent and cancel', () => {
     expect(ok.headers.get('Content-Type')).toBe('image/png');
     const bytes = new Uint8Array(await ok.arrayBuffer());
     expect([...bytes.subarray(0, 4)]).toEqual([0x89, 0x50, 0x4e, 0x47]);
+    const { data, width, height } = bmpToRgba(await pngToBmp(bytes));
+    expect(hasPayNowQrLogo(data, width)).toBe(true);
+    expect(jsQR(data, width, height)?.data).toBe((await repo.getPaybackByRef(pb))!.qrPayload);
+    expect(height).toBeGreaterThan(width);
 
     expect((await get(`/api/events/${other.ref}/paybacks/${pb}/qr`)).status).toBe(404);
     expect((await get(`/api/events/${e.ref}/paybacks/${pb}/qr`, 99, member)).status).toBe(403);

@@ -140,7 +140,7 @@ Keep the database connection string and OAuth client secret in the host's secret
 
 Generate new SQL migrations from the workspace root with `pnpm --filter paynow-pos db:generate` after changing the PostgreSQL schema in `apps/pos/src/schema.ts`. Review the generated SQL and commit it with the Drizzle metadata under `apps/pos/migrations/`. Keep references to POS tables schema-relative so the migration also works in isolated test schemas.
 
-Build from the workspace root. If your hosting configuration builds from a checkout path, use `apps/pos/` for the POS source. The POS build compiles the shared `@event-paynow/paynow-qr` package first.
+Build from the workspace root. If your hosting configuration builds from a checkout path, use `apps/pos/` for the POS source. The POS build compiles the shared `@engineersftw/paynow-qr` package first.
 
 ```sh
 pnpm install --frozen-lockfile
@@ -252,3 +252,7 @@ Migration `0009` adds shop tags and payment links. Existing payments start untag
 3. To route traffic back to `storefront`, set the variable to `current` and redeploy.
 
 POS pages use a versioned stylesheet that browsers can reuse across navigations. Signed-in pages and payment QRs still send `Cache-Control: no-store`.
+
+## Payment QR artwork
+
+POS keeps its center overlay in `src/paynow-qr-logo.ts`. The inline SVG and downloaded PNG use the same 128 × 79 mask from the original PayNow brand PNG. Keep it in sync with `apps/telegram-bots/src/payments/paynow-qr-logo.ts` when replacing the artwork.
