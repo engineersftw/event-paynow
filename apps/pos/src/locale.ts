@@ -526,8 +526,10 @@ export const messages: Record<Locale, typeof english> = {
     profile: 'Profil',
     storeSettings: 'Tetapan kedai',
     reports: 'Laporan',
-    reportShopChanged: 'Kedai yang dipilih telah berubah. Buka semula halaman Laporan untuk meneruskan.',
-    reportInvalid: 'Pilih julat tarikh bil, status, susunan paparan dan bilangan baris setiap halaman yang sah.',
+    reportShopChanged:
+      'Kedai yang dipilih telah berubah. Buka semula halaman Laporan untuk meneruskan.',
+    reportInvalid:
+      'Pilih julat tarikh bil, status, susunan paparan dan bilangan baris setiap halaman yang sah.',
     reportFrom: 'Dari',
     reportTo: 'Hingga',
     reportDateHelp: 'Tarikh bil mengikut waktu Singapura.',
@@ -573,11 +575,14 @@ export const messages: Record<Locale, typeof english> = {
     backToStore: 'Kembali ke tetapan kedai',
     copyLink: 'Salin pautan',
     linkCopied: 'Pautan disalin',
-    copyLinkManually: 'Pautan gagal disalin. Pautan sudah dipilih, jadi anda boleh menyalinnya secara manual.',
+    copyLinkManually:
+      'Pautan gagal disalin. Pautan sudah dipilih, jadi anda boleh menyalinnya secara manual.',
     inviteHelp:
       'Sesiapa yang mempunyai pautan ini boleh log masuk dan mendapat akses penuh kepada kedai ini. Kongsi pautan ini secara peribadi. Pautan ini tamat tempoh selepas 24 jam. Jemputan hanya boleh diterima sekali.',
-    inviteUnavailable: 'Jemputan ini tidak dapat terbuka. Minta pautan baharu daripada penjaga kedai.',
-    inviteNeedsBrowser: 'Pastikan JavaScript diaktifkan dalam pelayar anda, kemudian buka jemputan ini.',
+    inviteUnavailable:
+      'Jemputan ini tidak dapat terbuka. Minta pautan baharu daripada penjaga kedai.',
+    inviteNeedsBrowser:
+      'Pastikan JavaScript diaktifkan dalam pelayar anda, kemudian buka jemputan ini.',
     inviteSignIn: 'Log masuk untuk melihat jemputan ke kedai ini.',
     acceptInvite: 'Terima jemputan',
     openShop: 'Buka kedai',
@@ -588,9 +593,9 @@ export const messages: Record<Locale, typeof english> = {
     recipientName: 'Nama penerima yang dipaparkan kepada pembayar',
     recipientHelp:
       'Masukkan nama yang tertera dalam rekod bank bagi nombor PayNow atau UEN ini. Pembayar boleh membandingkan nama di bawah kod QR dengan nama dalam aplikasi bank. Bagi nama individu, aplikasi bank mungkin menggantikan beberapa huruf dengan X.',
-    invalidRecipient: 'Masukkan nama penerima yang akan dipaparkan kepada pembayar. Hadnya 80 aksara.',
-    recipientMissing:
-      'Masukkan nama penerima supaya pelanggan boleh menyemaknya sebelum membayar.',
+    invalidRecipient:
+      'Masukkan nama penerima yang akan dipaparkan kepada pembayar. Hadnya 80 aksara.',
+    recipientMissing: 'Masukkan nama penerima supaya pelanggan boleh menyemaknya sebelum membayar.',
     recipientMissingLink: 'Buka Tetapan kedai',
     checkRecipient: 'Pastikan anda membuat bayaran kepada penerima yang betul.',
     shopInactive:
@@ -614,13 +619,16 @@ export const messages: Record<Locale, typeof english> = {
     resetButton: 'Padam semua bayaran',
     lastReset: (when: string, who: string) =>
       `Rekod jualan kali terakhir ditetapkan semula pada ${when} SGT oleh ${who}.`,
-    shopChanged: 'Kedai yang dipilih telah bertukar. Buka semula Kaunter jualan sebelum menghantar butiran jualan.',
+    shopChanged:
+      'Kedai yang dipilih telah bertukar. Buka semula Kaunter jualan sebelum menghantar butiran jualan.',
     memberReceivedOn: (date: string) => `Bayaran direkodkan sebagai diterima pada ${date} SGT.`,
     setUpStore: 'Tetapkan butiran kedai anda',
-    storeDestination: 'Pilih UEN atau nombor telefon bimbit untuk menerima bayaran PayNow daripada pelanggan.',
+    storeDestination:
+      'Pilih UEN atau nombor telefon bimbit untuk menerima bayaran PayNow daripada pelanggan.',
     storeName: 'Nama kedai',
     payeeProxy: 'UEN atau nombor telefon bimbit Singapura yang berdaftar dengan PayNow',
-    confirmProxy: 'Saya telah menyemak bahawa UEN atau nombor telefon bimbit ini berdaftar dengan PayNow.',
+    confirmProxy:
+      'Saya telah menyemak bahawa UEN atau nombor telefon bimbit ini berdaftar dengan PayNow.',
     saveStore: 'Simpan butiran kedai',
     invalidStore:
       'Masukkan nama kedai serta UEN atau nombor telefon bimbit Singapura yang sah. Kemudian, sahkan bahawa UEN atau nombor itu berdaftar dengan PayNow.',
@@ -676,7 +684,8 @@ export const messages: Record<Locale, typeof english> = {
     tagRemove: 'Alih keluar tag {tag}',
     editDetails: 'Edit butiran',
     saveDetails: 'Simpan butiran',
-    invalidTags: 'Anda boleh memasukkan sehingga 10 tag, dengan maksimum 40 aksara bagi setiap tag.',
+    invalidTags:
+      'Anda boleh memasukkan sehingga 10 tag, dengan maksimum 40 aksara bagi setiap tag.',
     manageTags: 'Tag',
     manageTagsHelp:
       'Tag membantu anda mengumpulkan jualan dalam laporan. Sebarang perubahan pada tag akan digunakan untuk semua jualan yang mempunyai tag tersebut.',
@@ -705,8 +714,10 @@ export const messages: Record<Locale, typeof english> = {
     payment: 'Bayaran',
     reference: 'Rujukan',
     scanQr: (amount: string) => `Imbas kod QR dengan aplikasi bank untuk membayar SGD ${amount}`,
-    replacementQr: 'Jumlah telah dikemas kini. Gantikan semua salinan kod QR lama dengan kod QR ini.',
-    checkBank: 'Sebelum mengesahkan bayaran, semak jumlah yang dikreditkan ke akaun anda dalam aplikasi bank.',
+    replacementQr:
+      'Jumlah telah dikemas kini. Gantikan semua salinan kod QR lama dengan kod QR ini.',
+    checkBank:
+      'Sebelum mengesahkan bayaran, semak jumlah yang dikreditkan ke akaun anda dalam aplikasi bank.',
     markReceived: 'Tandakan sebagai diterima',
     editAmount: 'Ubah jumlah',
     newAmount: 'Jumlah baharu (SGD)',
@@ -724,7 +735,8 @@ export const messages: Record<Locale, typeof english> = {
     voidedOn: (date: string) => `Dibatalkan pada ${date} SGT.`,
     receivedOn: (date: string) => `Anda merekodkan penerimaan bayaran ini pada ${date} SGT.`,
     paymentUnavailable: 'Bayaran ini tidak dapat dibuka',
-    paymentConflict: 'Butiran bayaran ini telah berubah. Semak butiran terkini sebelum mencuba lagi.',
+    paymentConflict:
+      'Butiran bayaran ini telah berubah. Semak butiran terkini sebelum mencuba lagi.',
     updateUnavailable: 'Bayaran tidak dapat dikemas kini',
     checkPaymentAgain: 'Semak semula bayaran',
     updateUnconfirmed: 'PayNow POS tidak dapat mengesahkan sama ada perubahan anda telah disimpan.',
