@@ -1,4 +1,4 @@
-import { bmpToPng, renderQrPng } from '@engineersftw/paynow-qr';
+import { bmpToPng, renderQrPng } from '@engineersftw/sg-payment-qr';
 import { payNowQrLogo } from './paynow-qr-logo';
 
 /** Render the branded PayNow QR with its detail lines for chat and web delivery. */

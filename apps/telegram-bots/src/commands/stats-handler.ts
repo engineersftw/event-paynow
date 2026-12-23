@@ -1,4 +1,4 @@
-import { formatCents } from '@engineersftw/paynow-qr';
+import { formatCents } from '@engineersftw/sg-payment-qr';
 import type { UsageSnapshot } from '../db/usage-repository';
 
 /**

@@ -1,4 +1,4 @@
-import { buildPayNowPayload, generateRef } from '@engineersftw/paynow-qr';
+import { buildPayNowPayload, generateRef } from '@engineersftw/sg-payment-qr';
 import type { CreatePaybackBoundedResult, PayeeType, Repository } from './repository';
 
 export interface CreatePaybackInput {

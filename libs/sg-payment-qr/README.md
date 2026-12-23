@@ -1,13 +1,15 @@
-# PayNow QR
+# SG Payment QR
 
-`@engineersftw/paynow-qr` generates standalone Singapore PayNow QR codes for mobile numbers and Unique Entity Numbers (UENs). Use it to show a QR at checkout, include one on an invoice, or send one with a payment request.
+> PayNow is a registered trademark of ABS. This is an independent open-source project, not affiliated with or endorsed by ABS or any bank.
+
+`@engineersftw/sg-payment-qr` generates standalone Singapore payment QR codes, compatible with PayNow, for mobile numbers and Unique Entity Numbers (UENs). Use it to show a QR at checkout, include one on an invoice, or send one with a payment request.
 
 The package ships ES modules and TypeScript types. The main entry point works in Node.js, browser bundles, and Cloudflare Workers. A separate `/node` entry point renders directly to a PNG buffer.
 
 ## Install
 
 ```sh
-npm install @engineersftw/paynow-qr
+npm install @engineersftw/sg-payment-qr
 ```
 
 ## Generate a PayNow QR
@@ -15,7 +17,7 @@ npm install @engineersftw/paynow-qr
 Pass the recipient's registered PayNow mobile number or UEN and the amount in SGD. The example below returns SVG markup you can serve as `image/svg+xml` or save to an `.svg` file.
 
 ```js
-import { buildPayNowPayload, detectProxyType, parseAmount, renderQrSvg } from '@engineersftw/paynow-qr';
+import { buildPayNowPayload, detectProxyType, parseAmount, renderQrSvg } from '@engineersftw/sg-payment-qr';
 
 export function createPaymentQr(paynowProxy, amountSgd) {
   const recipient = detectProxyType(paynowProxy);
@@ -47,7 +49,7 @@ Pass the `payload` from the previous example to the Node.js renderer.
 
 ```js
 import { writeFile } from 'node:fs/promises';
-import { renderQrPngBuffer } from '@engineersftw/paynow-qr/node';
+import { renderQrPngBuffer } from '@engineersftw/sg-payment-qr/node';
 
 export async function savePaymentPng(payload) {
   await writeFile('paynow.png', await renderQrPngBuffer(payload));
@@ -87,8 +89,8 @@ Run these commands from the repository root.
 
 ```sh
 pnpm install --frozen-lockfile
-pnpm --filter @engineersftw/paynow-qr build
-cd libs/paynow-qr
+pnpm --filter @engineersftw/sg-payment-qr build
+cd libs/sg-payment-qr
 npm pack --dry-run
 ```
 
@@ -96,10 +98,10 @@ The build writes JavaScript and type declarations to `dist/`. The pack dry run s
 
 ### Regenerate the font atlas
 
-From the repository root, run `python3 libs/paynow-qr/scripts/generate-font.py /path/to/DejaVuSans.ttf 22` with Python 3 and Pillow.
+From the repository root, run `python3 libs/sg-payment-qr/scripts/generate-font.py /path/to/DejaVuSans.ttf 22` with Python 3 and Pillow.
 
 Source code and issues are on [GitHub](https://github.com/engineersftw/event-paynow).
 
 ## License
 
-The package code is available under the [MIT License](https://github.com/engineersftw/event-paynow/blob/main/libs/paynow-qr/LICENSE). See the [third-party notices](https://github.com/engineersftw/event-paynow/blob/main/libs/paynow-qr/THIRD_PARTY_NOTICES) for the embedded font.
+The package code is available under the [MIT License](https://github.com/engineersftw/event-paynow/blob/main/libs/sg-payment-qr/LICENSE). See the [third-party notices](https://github.com/engineersftw/event-paynow/blob/main/libs/sg-payment-qr/THIRD_PARTY_NOTICES) for the embedded font.

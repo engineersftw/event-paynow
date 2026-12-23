@@ -12,7 +12,7 @@ own unique user ids/refs (see `test/workers/repository.test.ts` factories).
 
 ## 1. Node pool — runtime-agnostic core
 
-The Node pool discovers application tests in `test/node/` and library internals tests in `libs/paynow-qr/test/`. The `pnpm test` entry point builds the library first.
+The Node pool discovers application tests in `test/node/` and library internals tests in `libs/sg-payment-qr/test/`. The `pnpm test` entry point builds the library first.
 
 ```bash
 pnpm test --project node
@@ -26,7 +26,7 @@ Tests live in `test/node/**/*.test.ts`.
 
 Handler tests that need to see which lines are drawn on a QR image wrap the real renderer:
 ```ts
-vi.mock(import('@engineersftw/paynow-qr'), async (importOriginal) => {
+vi.mock(import('@engineersftw/sg-payment-qr'), async (importOriginal) => {
   const actual = await importOriginal();
   return { ...actual, renderQrPng: vi.fn(actual.renderQrPng) };
 });

@@ -283,10 +283,12 @@ describe('attribution footer', () => {
       const footer = html.match(/<footer class="site-footer">([\s\S]*?)<\/footer>/)?.[0];
       expect(footer).toBeDefined();
       const text = footer!.replace(/<[^>]+>/g, '').replace(/&amp;/g, '&');
-      expect(text).toBe('Built by Michael Cheng & Claude Code AI. Open Source with ❤️.');
+      expect(text).toBe(
+        'Built by Michael Cheng & Claude Code AI. Open Source with ❤️. PayNow is a registered trademark of ABS. This is an independent open-source project, not affiliated with or endorsed by ABS or any bank.'
+      );
       // two lines: credit first, then "Open Source with ❤️."
       expect(footer).toMatch(
-        /^<footer class="site-footer"><span>Built by .*AI\.<\/span> <span><a href=.*>Open Source<\/a> with ❤️\.<\/span><\/footer>$/
+        /^<footer class="site-footer"><span>Built by .*AI\.<\/span> <span><a href=.*>Open Source<\/a> with ❤️\.<\/span> <span>PayNow is a registered trademark of ABS\..*<\/span><\/footer>$/
       );
       expect(footer).toContain(
         '<a href="https://linkedin.com/in/miccheng" target="_blank" rel="noopener noreferrer">Michael Cheng</a>'

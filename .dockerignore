@@ -9,8 +9,8 @@
 !apps/telegram-bots/
 !apps/telegram-bots/package.json
 !libs/
-!libs/paynow-qr/
-!libs/paynow-qr/**
+!libs/sg-payment-qr/
+!libs/sg-payment-qr/**
 
 **/node_modules
 **/dist

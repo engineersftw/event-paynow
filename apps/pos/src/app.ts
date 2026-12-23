@@ -7,7 +7,7 @@ import {
   parseAmount,
   renderQrPng,
   renderQrSvg,
-} from '@engineersftw/paynow-qr';
+} from '@engineersftw/sg-payment-qr';
 import express, { type Request, type Response } from 'express';
 import { posIcon, posLogo, posPreview } from './brand';
 import { type CounterReply, counterViewHeader, counterViewVersion } from './counter-view';

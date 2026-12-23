@@ -193,6 +193,8 @@ const english = {
   footerBuilt: (author: string) => `Built by ${author}, Claude Code AI &amp; ChatGPT Codex.`,
   footerOpen: (link: string) => `${link} with ❤️.`,
   footerOpenSource: 'Open Source',
+  footerTrademark:
+    'PayNow is a registered trademark of ABS. This is an independent open-source project, not affiliated with or endorsed by ABS or any bank.',
   tags: 'Tags (optional)',
   tagsHelp: 'One tag per line. Up to 10 tags.',
   reportTags: 'Tags',
@@ -425,6 +427,8 @@ export const messages: Record<Locale, typeof english> = {
     footerBuilt: (author: string) => `由 ${author}、Claude Code AI 与 ChatGPT Codex 打造。`,
     footerOpen: (link: string) => `${link}，用 ❤️ 制作。`,
     footerOpenSource: '开源',
+    footerTrademark:
+      'PayNow 是 ABS 的注册商标。本项目为独立的开源项目，与 ABS 或任何银行无关联，也未获其认可。',
     tags: '标签（选填）',
     tagsHelp: '每行一个标签，最多 10 个。',
     reportTags: '标签',
@@ -676,6 +680,8 @@ export const messages: Record<Locale, typeof english> = {
     footerBuilt: (author: string) => `Dibina oleh ${author}, Claude Code AI &amp; ChatGPT Codex.`,
     footerOpen: (link: string) => `${link} dengan ❤️.`,
     footerOpenSource: 'Sumber terbuka',
+    footerTrademark:
+      'PayNow ialah tanda dagangan berdaftar ABS. Ini ialah projek sumber terbuka bebas yang tidak bersekutu dengan, atau disokong oleh, ABS atau mana-mana bank.',
     tags: 'Tag (pilihan)',
     tagsHelp: 'Satu tag setiap baris. Maksimum 10 tag.',
     reportTags: 'Tag',
@@ -921,6 +927,8 @@ export const messages: Record<Locale, typeof english> = {
     footerBuilt: (author: string) => `${author}, Claude Code AI மற்றும் ChatGPT Codex உருவாக்கியது.`,
     footerOpen: (link: string) => `❤️ உடன் ${link}.`,
     footerOpenSource: 'திறந்த மூலம்',
+    footerTrademark:
+      'PayNow என்பது ABS-இன் பதிவு செய்யப்பட்ட வர்த்தக முத்திரை. இது ABS அல்லது எந்த வங்கியுடனும் தொடர்பில்லாத, அவற்றால் அங்கீகரிக்கப்படாத ஒரு சுதந்திரமான திறந்த மூலத் திட்டம்.',
     tags: 'குறிச்சொற்கள் (விருப்பம்)',
     tagsHelp: 'வரிக்கு ஒரு குறிச்சொல். அதிகபட்சம் 10 குறிச்சொற்கள்.',
     reportTags: 'குறிச்சொற்கள்',

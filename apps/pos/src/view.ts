@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { formatCents, MAX_CENTS } from '@engineersftw/paynow-qr';
+import { formatCents, MAX_CENTS } from '@engineersftw/sg-payment-qr';
 import { posIcon, posLogo, posPreview } from './brand';
 import { initializeCounterNavigation } from './counter-navigation';
 import { type CounterReply, counterViewHeader, counterViewVersion } from './counter-view';
@@ -127,7 +127,7 @@ const external = (url: string, label: string) =>
   `<a href="${url}" target="_blank" rel="noopener noreferrer">${label}</a>`;
 
 function footer(copy: (typeof messages)[Locale]) {
-  return `<footer class="site-footer"><span>${copy.footerBuilt(external(linkedinUrl, 'Michael Cheng'))}</span> <span>${copy.footerOpen(external(repositoryUrl, copy.footerOpenSource))}</span></footer>`;
+  return `<footer class="site-footer"><span>${copy.footerBuilt(external(linkedinUrl, 'Michael Cheng'))}</span> <span>${copy.footerOpen(external(repositoryUrl, copy.footerOpenSource))}</span> <span>${copy.footerTrademark}</span></footer>`;
 }
 
 export function page(

@@ -1,4 +1,4 @@
-import { MAX_CENTS } from '@engineersftw/paynow-qr';
+import { MAX_CENTS } from '@engineersftw/sg-payment-qr';
 import { describe, expect, it } from 'vitest';
 import { createSaleCalculator } from '../../src/sale-calculator';
 

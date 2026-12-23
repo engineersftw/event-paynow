@@ -4,7 +4,7 @@ import {
   generateRef,
   type ProxyType,
   truncateAnsi,
-} from '@engineersftw/paynow-qr';
+} from '@engineersftw/sg-payment-qr';
 import type { Pool, PoolClient } from 'pg';
 import type { PaymentTag, SubmittedDetails } from './payment-tags';
 import type { ReportQuery, ReportRow, ShopReport } from './report';

@@ -3,7 +3,7 @@ import {
   formatCents,
   generateRef,
   truncateAnsi,
-} from '@engineersftw/paynow-qr';
+} from '@engineersftw/sg-payment-qr';
 import { captionPart } from '../commands/payer-label';
 import type { Event, PayeeType, Payment, Repository } from '../db/repository';
 

@@ -76,7 +76,7 @@ The Worker and Pages project live in `apps/telegram-bots/`. Paths to their sourc
 │  └──────────────────────────────────────────────────────────┘  │
 │                                                                  │
 │  ┌──────────────────────────────────────────────────────────┐  │
-│  │         SGQR Builder (libs/paynow-qr/)                         │  │
+│  │         SGQR Builder (libs/sg-payment-qr/)                         │  │
 │  │  • TLV encoder (EMVCo format)                            │  │
 │  │  • CRC16-CCITT-FALSE checksum                            │  │
 │  │  • PayNow template builder (tags 00-63)                  │  │
@@ -345,7 +345,7 @@ paybacks (
 
 ### Shared PayNow QR package
 
-The Worker, Pages and POS generate SGQR images through `@engineersftw/paynow-qr`. The explainer uses the separate `/node` renderer.
+The Worker, Pages and POS generate SGQR images through `@engineersftw/sg-payment-qr`. The explainer uses the separate `/node` renderer.
 
 - **TLV encoder** (`tlv.ts`): Encodes EMVCo TLV fields
 - **CRC16 calculator** (`tlv.ts`): CRC16-CCITT-FALSE checksum
@@ -354,7 +354,7 @@ The Worker, Pages and POS generate SGQR images through `@engineersftw/paynow-qr`
 - **Proxy validation** (`proxy-validation.ts`): Validates mobile/UEN format
 - **Ref generator** (`proxy-validation.ts`): 10-char base32 reference
 - **QR renderer** (`qr-render.ts`) outputs BMP in Workers and Node.js. The Telegram payment PNG helper supplies the app-owned center logo for bot photos and Pages images. The renderer uses error correction level H and can append a white detail band below the QR.
-- **Text band** (`text-band.ts`, `font-atlas.ts`): anti-aliased proportional DejaVu Sans glyphs (pre-rendered by `libs/paynow-qr/scripts/generate-font.py`) for that band; non-ASCII draws as `?`, long lines are shortened with an ellipsis by measured width
+- **Text band** (`text-band.ts`, `font-atlas.ts`): anti-aliased proportional DejaVu Sans glyphs (pre-rendered by `libs/sg-payment-qr/scripts/generate-font.py`) for that band; non-ASCII draws as `?`, long lines are shortened with an ellipsis by measured width
 
 **Key behavior**: Runtime-agnostic - no Node APIs, runs in both vitest and Workers isolate.
 
@@ -526,8 +526,8 @@ pnpm run deploy
 
 Pushes to `main` deploy automatically through `.github/workflows/deploy.yml`, which diffs the push and deploys:
 
-- the **Worker** when `src/` (except `src/web/`), `wrangler.toml`, `libs/paynow-qr/`, the root package and pnpm files, or `tsconfig.json` change
-- the **Pages app** when `web/`, `src/{web,db,payments,access}/`, `src/commands/payer-label.ts`, `libs/paynow-qr/`, the root package and pnpm files, or `tsconfig.json` change (everything the Pages Function bundles)
+- the **Worker** when `src/` (except `src/web/`), `wrangler.toml`, `libs/sg-payment-qr/`, the root package and pnpm files, or `tsconfig.json` change
+- the **Pages app** when `web/`, `src/{web,db,payments,access}/`, `src/commands/payer-label.ts`, `libs/sg-payment-qr/`, the root package and pnpm files, or `tsconfig.json` change (everything the Pages Function bundles)
 
 It needs the repo secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`, can be run by hand to deploy both, and runs `wrangler d1 migrations apply paynow-db --remote` first when `drizzle/` changed (the Worker and Pages deploys wait for it and are skipped if it fails, so migrations must be backward compatible). Manual deploys from `main`:
 

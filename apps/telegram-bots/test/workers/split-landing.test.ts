@@ -109,6 +109,7 @@ describe('GET /split', () => {
     expect(html).toContain("localStorage.getItem('theme')");
     expect(html).toContain('id="theme"');
     expect(html).toContain('class="site-footer"');
+    expect(html).toContain('PayNow is a registered trademark of ABS.');
     expect(html).toContain('<a href="/">Event PayNow Bot</a>');
   });
 });

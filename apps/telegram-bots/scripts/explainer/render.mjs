@@ -6,8 +6,8 @@ import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import http from 'node:http';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildPayNowPayload } from '@engineersftw/paynow-qr';
-import { renderQrPngBuffer } from '@engineersftw/paynow-qr/node';
+import { buildPayNowPayload } from '@engineersftw/sg-payment-qr';
+import { renderQrPngBuffer } from '@engineersftw/sg-payment-qr/node';
 import { chromium } from 'playwright';
 
 const here = dirname(fileURLToPath(import.meta.url));

@@ -61,7 +61,7 @@ const SITE_CSS = '#site a{color:var(--fg);text-decoration:underline}';
 /** Attribution footer shared by every web page; the two links are plain anchors (no requests on load). */
 const LINKEDIN_URL = 'https://linkedin.com/in/miccheng';
 const REPO_URL = 'https://github.com/engineersftw/event-paynow';
-const FOOTER_HTML = `<footer class="site-footer"><span>Built by <a href="${LINKEDIN_URL}" target="_blank" rel="noopener noreferrer">Michael Cheng</a> &amp; Claude Code AI.</span> <span><a href="${REPO_URL}" target="_blank" rel="noopener noreferrer">Open Source</a> with ❤️.</span></footer>`;
+const FOOTER_HTML = `<footer class="site-footer"><span>Built by <a href="${LINKEDIN_URL}" target="_blank" rel="noopener noreferrer">Michael Cheng</a> &amp; Claude Code AI.</span> <span><a href="${REPO_URL}" target="_blank" rel="noopener noreferrer">Open Source</a> with ❤️.</span> <span>PayNow is a registered trademark of ABS. This is an independent open-source project, not affiliated with or endorsed by ABS or any bank.</span></footer>`;
 const FOOTER_CSS =
   '.site-footer{margin:32px 0 8px;text-align:center;font-size:13px;color:var(--muted-fg)}.site-footer span{display:block}.site-footer a{color:inherit;text-decoration:underline}';
 
