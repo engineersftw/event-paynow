@@ -39,7 +39,7 @@ Reports can filter by any selected tag. The billed and confirmed totals still co
 
 A shop member can attach one optional photo to a pending or received payment, replace it or remove it from the payment page. JPEG, PNG and WebP files up to 10 MB are accepted; the type is decided from the file's bytes, and HEIC is refused. The photo is private: it is stored in a Cloudflare R2 bucket with no public address, and the POS serves it only to members of the payment's shop at `/payments/<reference>/photo` with `Cache-Control: private, no-store`. Everyone in the shop can see it. Voided payments keep their photo but it can no longer be changed, and **Reset sales** deletes the shop's photos.
 
-The feature is off until all four settings exist, so existing deployments are unchanged:
+The feature is off until all four settings exist **and** the shop has been switched on (see below), so existing deployments are unchanged:
 
 | Setting | Kind | Value |
 | --- | --- | --- |
@@ -49,6 +49,28 @@ The feature is off until all four settings exist, so existing deployments are un
 | `POS_PHOTOS_SECRET_ACCESS_KEY` | secret | its secret access key |
 
 To set it up, create a bucket with `wrangler r2 bucket create pos-payment-photos` and leave public access off. In the Cloudflare dashboard open R2, **Manage API tokens**, and create a token with **Object Read & Write** on that bucket only. Add the two variables and the two secrets to the `pos-production` GitHub environment and run **Deploy POS**. The Worker passes them to the container like the database URL. After changing any of these settings, deploy a new commit rather than re-running **Deploy POS** on the same one: the container is replaced only when the build id (the commit) changes, so a re-run of the same commit can leave a running container with its old environment until it has been idle for five minutes. Locally, any S3-compatible server such as MinIO works. If a photo cannot be stored the payment page shows an error and nothing else changes; if deleting a file fails after a reset, the POS logs a count and the unreachable files can be removed from the bucket.
+
+### Switch photos on for a shop
+
+Features are switched on per shop in the table `shop_features` (`shop_id`, `feature`, `enabled`). A feature is on for a shop only when a row exists for that shop and that feature name with `enabled = true`; no row or `false` means off. Photos use the feature name `photo_upload`. There is no screen for this table: change it in the Supabase SQL editor, as the database owner. The POS only reads it, on every request, so a change shows on the next page load with no deploy.
+
+```sql
+-- Find the shop id.
+SELECT id, display_name FROM stores ORDER BY display_name;
+
+-- Switch photos on for one shop (also turns it back on).
+INSERT INTO shop_features (shop_id, feature, enabled)
+VALUES ('<shop id>', 'photo_upload', true)
+ON CONFLICT (shop_id, feature) DO UPDATE SET enabled = true;
+
+-- Switch photos off. Existing photos are kept and come back when it is switched on again.
+UPDATE shop_features SET enabled = false WHERE shop_id = '<shop id>' AND feature = 'photo_upload';
+
+-- See what is switched on.
+SELECT s.display_name, f.feature, f.enabled FROM shop_features f JOIN stores s ON s.id = f.shop_id;
+```
+
+A misspelt feature name or shop id leaves the feature off without an error, so check the last query. **Reset sales** still deletes a shop's photos when the feature is off.
 
 ## Operating multiple shops
 

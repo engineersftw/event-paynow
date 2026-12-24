@@ -683,6 +683,15 @@ export class PosRepository {
     throw new Error('Unable to reserve a payment reference.');
   }
 
+  /** A feature is on only when the shop has a row for it with enabled = true. */
+  async featureEnabled(scope: Scope, feature: string) {
+    const { rows } = await this.db.query<{ enabled: boolean }>(
+      `SELECT enabled FROM shop_features WHERE shop_id = ${shopOf(scope)} AND feature = $2`,
+      [scopeId(scope), feature]
+    );
+    return rows[0]?.enabled === true;
+  }
+
   async paymentPhoto(scope: Scope, reference: string) {
     const { rows } = await this.db.query<{ object_key: string; content_type: string }>(
       `SELECT ph.object_key, ph.content_type

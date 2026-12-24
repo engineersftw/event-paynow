@@ -210,6 +210,13 @@ test.skipIf(!testDatabaseUrl)(
         0
       );
       // Photos: add, replace, remove and add again under the restricted login.
+      // The runtime login may read the feature switches but never change them.
+      const access = await admin.query(
+        `SELECT has_table_privilege($1, 'shop_features', 'SELECT') AS read,
+                has_table_privilege($1, 'shop_features', 'INSERT') AS write`,
+        [role]
+      );
+      assert.deepEqual(access.rows[0], { read: true, write: false });
       const image = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 1, 2, 3]);
       const photoUrl = `/payments/${reference}/photo`;
       const attach = () =>
@@ -219,6 +226,9 @@ test.skipIf(!testDatabaseUrl)(
           { bytes: image, name: 'a.jpg', type: 'image/jpeg' },
           session
         );
+      // Off until the operator's data patch (done here as the database owner) switches it on.
+      assert.equal((await attach()).status, 404);
+      await admin.query("INSERT INTO shop_features VALUES ($1, 'photo_upload', true)", [shop]);
       assert.equal((await attach()).status, 303);
       assert.equal((await attach()).status, 303);
       assert.equal(s3.objects.size, 1);
