@@ -880,10 +880,13 @@ export function paymentPage(
     shop,
     people,
     nonce,
+    photo,
     fragment = false,
   }: {
     shop?: Shop | undefined;
     people?: Map<string, Person> | undefined;
+    /** Undefined when photo storage is off; otherwise whether the payment has a photo. */
+    photo?: boolean | undefined;
     error?: string;
     editAmount?: string;
     editDetails?: PaymentDetailsDraft;
@@ -931,6 +934,19 @@ ${tagPicker(copy, editDetails?.tags ?? payment.tags?.join('\n') ?? '', shop)}
 <button>${copy.saveDetails}</button>
 </form></details>`
       : '';
+  const photoImage = photo
+    ? `<figure class="payment-photo"><img src="/payments/${reference}/photo" alt="${escapeHtml(copy.paymentPhotoAlt)}"></figure>`
+    : '';
+  const photoControls =
+    photo !== undefined && !frozen && payment.status !== 'voided'
+      ? `<details class="payment-edit"><summary>${photo ? copy.replacePhoto : copy.addPhoto}</summary>
+<form method="post" action="/payments/${reference}/photo" enctype="multipart/form-data">${shopField(shop)}
+<label for="photo-file">${copy.photoLabel}</label>
+<input id="photo-file" type="file" name="photo" accept="image/jpeg,image/png,image/webp" required>
+<p class="muted">${copy.photoNote}</p>
+<button>${copy.savePhoto}</button>
+</form>${photo ? `<form method="post" action="/payments/${reference}/photo/remove">${shopField(shop)}<button class="quiet-button">${copy.removePhoto}</button></form>` : ''}</details>`
+      : '';
   const receivedOn =
     payment.payment_method === 'cash'
       ? copy.cashReceivedOn
@@ -944,6 +960,7 @@ ${tagPicker(copy, editDetails?.tags ?? payment.tags?.join('\n') ?? '', shop)}
 <div class="store-name">${escapeHtml(payment.merchant_name)}</div>
 <h1 class="total"><span>SGD</span> ${amount}</h1>
 ${payment.description ? `<p class="description">${escapeHtml(payment.description)}</p>` : ''}
+${photoImage}
 ${error ? `<p class="error" role="alert">${escapeHtml(error)}</p>` : ''}
 ${
   active
@@ -954,15 +971,15 @@ ${payment.original_amount_cents === null ? '' : `<p class="muted">${copy.replace
 <form method="post" action="/payments/${reference}/receive">${revision}<button class="primary">${copy.markReceived}</button></form>
 ${details}
 ${actors ? `<dl class="actors">${actors}</dl>` : ''}
-${editor}
+${editor}${photoControls}
 <div class="payment-links"><a href="/">${copy.backToCheckout}</a><a href="/payments/${reference}/void">${copy.voidPayment}</a></div>`
     : `${details}
 ${actors ? `<dl class="actors">${actors}</dl>` : ''}
 ${
   payment.status === 'pending'
-    ? `<p class="muted" role="status">${copy.inactiveNotice}</p>${editor}<a class="button primary" href="/">${copy.backToCheckout}</a>`
+    ? `<p class="muted" role="status">${copy.inactiveNotice}</p>${editor}${photoControls}<a class="button primary" href="/">${copy.backToCheckout}</a>`
     : `<p class="muted">${escapeHtml(payment.status === 'voided' ? copy.voidedOn(timestamp[locale].format(payment.voided_at!)) : receivedOn(timestamp[locale].format(payment.received_at!)))}</p>
-${editor}<a class="button primary" href="/">${copy.newSale}</a>`
+${editor}${photoControls}<a class="button primary" href="/">${copy.newSale}</a>`
 }`
 }
 </section>`,
@@ -1160,7 +1177,7 @@ button:hover,.button:hover{background:#4d2068}
 .pending{background:#fff0ce;color:#735300}.received{background:#def3e6;color:#23563a}.total{font-size:clamp(2.1rem,9vw,3.5rem);margin:0 0 .45rem;font-variant-numeric:tabular-nums}
 .total span{font-size:.45em;letter-spacing:0}.reference{color:#645a70;font-size:.85rem;margin-bottom:.55rem}.reference strong{letter-spacing:.07em;color:#20172b}
 .description{overflow-wrap:anywhere;font-size:1.1rem}.recipient{font-size:1.3rem;font-weight:700;margin:.5rem 0 .25rem;overflow-wrap:anywhere}.payment-meta{margin:1rem 0 .5rem}.payment-meta p{margin-bottom:.4rem}
-.payment-edit{margin:1rem 0;text-align:left}.payment-edit+.payment-links{margin-top:0}.payment-edit summary{cursor:pointer;color:var(--accent)}.payment-edit form{margin:.75rem 0 0}
+.payment-photo{margin:1rem 0}.payment-photo img{display:block;max-width:100%;height:auto;border-radius:.65rem;border:1px solid var(--line)}.payment-edit{margin:1rem 0;text-align:left}.payment-edit input[type=file]{max-width:100%}.payment-edit+.payment-links{margin-top:0}.payment-edit summary{cursor:pointer;color:var(--accent)}.payment-edit form{margin:.75rem 0 0}
 .payment-links{display:flex;justify-content:space-between;gap:1rem;margin-top:1rem}.voided{background:#eee7f1;color:#55475c}
 .report-totals,.report-filters{display:flex;flex-wrap:wrap;gap:1rem;align-items:end}.report-totals div{flex:1 1 12rem;padding:1rem;background:#f6f3f8;border-radius:.65rem}.report-totals dd{font-size:1.5rem;font-weight:650;margin:0;font-variant-numeric:tabular-nums}
 .report-filters{margin-bottom:.55rem}.report-filters input[type=date],.report-filters select{min-height:2.85rem;margin:0;padding:.5rem;border:1px solid #a69ab2;border-radius:.65rem;background:#fff;color:inherit;font:inherit}

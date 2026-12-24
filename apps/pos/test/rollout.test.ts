@@ -5,6 +5,7 @@ import { test } from 'vitest';
 import { PosRepository } from '../src/repository';
 import { grantRuntimeAccess } from '../src/runtime-access';
 import { testDatabase, testDatabaseUrl } from './database';
+import { fakeS3 } from './fake-s3';
 import { httpApp, responseCookie } from './http';
 
 test.skipIf(!testDatabaseUrl)(
@@ -131,7 +132,8 @@ test.skipIf(!testDatabaseUrl)(
       await admin.query(`GRANT USAGE ON SCHEMA "${scope.name}" TO "${role}"`);
       await grantRuntimeAccess(admin, runtime);
       const repo = new PosRepository(runtime);
-      const app = await httpApp(t, repo, undefined, true);
+      const s3 = await fakeS3(t);
+      const app = await httpApp(t, repo, undefined, true, s3.storage);
       const session = await app.signIn('rollout-shared');
       const store = {
         name: 'Rollout shop',
@@ -207,10 +209,29 @@ test.skipIf(!testDatabaseUrl)(
         (await admin.query('SELECT 1 FROM shop_tags WHERE id = $1', [gift])).rowCount,
         0
       );
+      // Photos: add, replace, remove and add again under the restricted login.
+      const image = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 1, 2, 3]);
+      const photoUrl = `/payments/${reference}/photo`;
+      const attach = () =>
+        app.upload(
+          photoUrl,
+          { shop },
+          { bytes: image, name: 'a.jpg', type: 'image/jpeg' },
+          session
+        );
+      assert.equal((await attach()).status, 303);
+      assert.equal((await attach()).status, 303);
+      assert.equal(s3.objects.size, 1);
+      assert.equal((await app.post(`${photoUrl}/remove`, { shop }, session)).status, 303);
+      assert.equal(s3.objects.size, 0);
+      assert.equal((await attach()).status, 303);
+      assert.equal((await runtime.query('SELECT 1 FROM payment_photos')).rowCount, 1);
       const reset = await app.post('/store/reset', { shop, confirm: 'Rollout shop' }, session);
       assert.equal(reset.status, 303);
       assert.equal((await admin.query('SELECT 1 FROM payments')).rowCount, 0);
       assert.equal((await runtime.query('SELECT 1 FROM payment_tags')).rowCount, 0);
+      assert.equal((await runtime.query('SELECT 1 FROM payment_photos')).rowCount, 0);
+      assert.equal(s3.objects.size, 0);
       assert.equal(
         (await runtime.query('SELECT 1 FROM shop_tags WHERE shop_id = $1', [shop])).rowCount,
         1

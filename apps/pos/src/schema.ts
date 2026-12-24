@@ -266,3 +266,25 @@ export const paymentTags = pgTable(
     index('payment_tags_by_tag').on(table.shopId, table.tagId, table.reference),
   ]
 );
+
+export const paymentPhotos = pgTable(
+  'payment_photos',
+  {
+    shopId: uuid('shop_id').notNull(),
+    reference: text('reference').notNull(),
+    objectKey: text('object_key').notNull(),
+    contentType: text('content_type').notNull(),
+    sizeBytes: integer('size_bytes').notNull(),
+    createdBy: uuid('created_by').references(() => accounts.id),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.shopId, table.reference] }),
+    foreignKey({
+      columns: [table.shopId, table.reference],
+      foreignColumns: [payments.shopId, payments.reference],
+      name: 'payment_photos_payment_fkey',
+    }).onDelete('cascade'),
+    check('payment_photos_size', sql`${table.sizeBytes} BETWEEN 1 AND 10485760`),
+  ]
+);

@@ -5,6 +5,7 @@ import type { AddressInfo } from 'node:net';
 import type { TestContext } from 'vitest';
 import { createApp } from '../src/app';
 import type { IdentityProvider } from '../src/identity';
+import type { PhotoStorage } from '../src/photo-storage';
 import type { PosRepository } from '../src/repository';
 
 export const fakeIdentity: IdentityProvider = {
@@ -36,7 +37,8 @@ export async function httpApp(
   t: TestContext,
   repository: PosRepository,
   mockPath?: string,
-  sharedShops = false
+  sharedShops = false,
+  photos?: PhotoStorage
 ) {
   const server = createServer();
   server.listen(0, '127.0.0.1');
@@ -52,7 +54,7 @@ export async function httpApp(
         },
       }
     : fakeIdentity;
-  const app = createApp(origin, repository, identity, sharedShops);
+  const app = createApp(origin, repository, identity, sharedShops, 'dev', photos);
   server.on('request', (request, response) => {
     const url = new URL(request.url ?? '/', origin);
     if (mockPath && url.pathname === mockPath) {
@@ -89,6 +91,24 @@ export async function httpApp(
     });
   }
 
+  function upload(
+    path: string,
+    fields: Record<string, string>,
+    file: { bytes: Uint8Array; name: string; type: string } | undefined,
+    cookie?: string
+  ) {
+    const form = new FormData();
+    for (const [name, value] of Object.entries(fields)) form.append(name, value);
+    if (file)
+      form.append('photo', new Blob([file.bytes as BlobPart], { type: file.type }), file.name);
+    return fetch(origin + path, {
+      method: 'POST',
+      redirect: 'manual',
+      body: form,
+      headers: cookie ? { origin, cookie } : { origin },
+    });
+  }
+
   async function begin() {
     const response = await get('/auth/google');
     assert.equal(response.status, 303);
@@ -110,5 +130,5 @@ export async function httpApp(
     return session;
   }
 
-  return { origin, get, post, begin, signIn };
+  return { origin, get, post, upload, begin, signIn };
 }

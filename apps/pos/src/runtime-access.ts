@@ -10,6 +10,8 @@ const tableGrants = [
   { privileges: ['SELECT', 'INSERT'], tables: ['shop_members', 'shop_invitations'] },
   { privileges: ['SELECT', 'INSERT'], tables: ['shop_tags', 'payment_tags'] },
   { privileges: ['DELETE'], tables: ['payment_tags', 'shop_tags'] },
+  // A payment's optional photo is added, replaced and removed; reset removes rows by cascade.
+  { privileges: ['SELECT', 'INSERT', 'UPDATE', 'DELETE'], tables: ['payment_photos'] },
   // Reset sales deletes a shop's payments; leaving or removing a shopkeeper deletes a membership.
   { privileges: ['DELETE'], tables: ['payments', 'shop_members'] },
 ];

@@ -21,6 +21,9 @@ jobs:
       POS_SHARED_SHOPS: ${{ vars.POS_SHARED_SHOPS }}
       POS_ORIGIN: ${{ vars.POS_ORIGIN }}
       POS_SUPABASE_PROJECT_REF: ${{ vars.POS_SUPABASE_PROJECT_REF }}
+      # Optional photo storage (a private R2 bucket). Set all four or none.
+      POS_PHOTOS_ENDPOINT: ${{ vars.POS_PHOTOS_ENDPOINT }}
+      POS_PHOTOS_BUCKET: ${{ vars.POS_PHOTOS_BUCKET }}
     steps:
       - uses: actions/checkout@v5
       - uses: pnpm/action-setup@v6
@@ -33,6 +36,8 @@ jobs:
           GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
           GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
           POS_RUNTIME_DATABASE_URL: ${{ secrets.POS_RUNTIME_DATABASE_URL }}
+          POS_PHOTOS_ACCESS_KEY_ID: ${{ secrets.POS_PHOTOS_ACCESS_KEY_ID }}
+          POS_PHOTOS_SECRET_ACCESS_KEY: ${{ secrets.POS_PHOTOS_SECRET_ACCESS_KEY }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: node apps/pos/deploy/release.mjs configure
@@ -52,12 +57,14 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
           POS_RUNTIME_DATABASE_URL: ${{ secrets.POS_RUNTIME_DATABASE_URL }}
+          POS_PHOTOS_ACCESS_KEY_ID: ${{ secrets.POS_PHOTOS_ACCESS_KEY_ID }}
+          POS_PHOTOS_SECRET_ACCESS_KEY: ${{ secrets.POS_PHOTOS_SECRET_ACCESS_KEY }}
         run: |
           POS_WORKER_SECRETS_FILE=$(mktemp "$RUNNER_TEMP/pos-worker-secrets.XXXXXX")
           export POS_WORKER_SECRETS_FILE
           trap 'rm -f "$POS_WORKER_SECRETS_FILE"' EXIT
           node apps/pos/deploy/release.mjs secrets
-          unset POS_RUNTIME_DATABASE_URL GOOGLE_CLIENT_SECRET
+          unset POS_RUNTIME_DATABASE_URL GOOGLE_CLIENT_SECRET POS_PHOTOS_ACCESS_KEY_ID POS_PHOTOS_SECRET_ACCESS_KEY
           pnpm --filter @event-paynow/telegram-bots exec wrangler deploy \
             --config ../pos/.wrangler.pos.generated.json --secrets-file "$POS_WORKER_SECRETS_FILE"
       - name: Verify public POS health
