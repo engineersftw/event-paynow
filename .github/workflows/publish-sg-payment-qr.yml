@@ -1,0 +1,65 @@
+name: Publish sg-payment-qr
+
+# Publishes @engineersftw/sg-payment-qr to npm when a change on main bumps the version in
+# libs/sg-payment-qr/package.json. A version that is already on npm is skipped, so reruns are safe.
+# Uses npm trusted publishing (OIDC), so no npm token is stored. On npmjs.com, the package's
+# Settings -> Trusted Publisher must name this repository and this workflow file.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - libs/sg-payment-qr/package.json
+  workflow_dispatch:
+
+concurrency:
+  group: publish-sg-payment-qr
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write # npm trusted publishing and provenance
+
+jobs:
+  publish:
+    name: Publish to npm
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+          registry-url: https://registry.npmjs.org
+      - name: Check whether this version is already published
+        id: version
+        working-directory: libs/sg-payment-qr
+        run: |
+          name=$(node -p "require('./package.json').name")
+          version=$(node -p "require('./package.json').version")
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if npm view "$name@$version" version >/dev/null 2>&1; then
+            echo "$name@$version is already on npm; nothing to publish."
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.version.outputs.publish == 'true'
+        run: pnpm install --frozen-lockfile
+      - if: steps.version.outputs.publish == 'true'
+        run: pnpm --filter @engineersftw/sg-payment-qr build
+      - if: steps.version.outputs.publish == 'true'
+        run: pnpm --filter @event-paynow/telegram-bots exec vitest run --project node libs/sg-payment-qr
+      # Trusted publishing needs npm 11.5.1 or newer.
+      - if: steps.version.outputs.publish == 'true'
+        run: npm install -g npm@^11.5.1
+      # pnpm pack resolves catalog: versions; npm publish then uploads the tarball over OIDC.
+      - if: steps.version.outputs.publish == 'true'
+        name: Publish
+        working-directory: libs/sg-payment-qr
+        run: |
+          pnpm pack --pack-destination "$RUNNER_TEMP"
+          npm publish "$RUNNER_TEMP"/engineersftw-sg-payment-qr-*.tgz --access public

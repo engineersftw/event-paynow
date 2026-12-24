@@ -105,3 +105,7 @@ Source code and issues are on [GitHub](https://github.com/engineersftw/event-pay
 ## License
 
 The package code is available under the [MIT License](https://github.com/engineersftw/event-paynow/blob/main/libs/sg-payment-qr/LICENSE). See the [third-party notices](https://github.com/engineersftw/event-paynow/blob/main/libs/sg-payment-qr/THIRD_PARTY_NOTICES) for the embedded font.
+
+## Releasing
+
+Bump `version` in this `package.json` and merge to `main`. The **Publish sg-payment-qr** workflow builds the package, runs its tests and publishes it to npm over npm trusted publishing, with provenance and no stored token. A version that is already on npm is skipped. The package's **Trusted Publisher** setting on npmjs.com must name the `engineersftw/event-paynow` repository and the workflow file `publish-sg-payment-qr.yml`. To publish by hand, run `pnpm build` and `pnpm publish --no-git-checks` in this folder.
