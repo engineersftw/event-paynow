@@ -288,3 +288,16 @@ export const paymentPhotos = pgTable(
     check('payment_photos_size', sql`${table.sizeBytes} BETWEEN 1 AND 10485760`),
   ]
 );
+
+/** Features switched on for individual shops. A feature is on only for a row with enabled = true. */
+export const shopFeatures = pgTable(
+  'shop_features',
+  {
+    shopId: uuid('shop_id')
+      .notNull()
+      .references(() => stores.id),
+    feature: text('feature').notNull(),
+    enabled: boolean('enabled').notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.shopId, table.feature] })]
+);

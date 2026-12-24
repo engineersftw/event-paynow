@@ -8,6 +8,7 @@ import { imageType, maxPhotoBytes } from '../src/photo-storage';
 import { PosRepository } from '../src/repository';
 import { testDatabase, testDatabaseUrl } from './database';
 import { fakeS3 } from './fake-s3';
+import { setFeature } from './features';
 import { httpApp } from './http';
 
 const store = { name: 'Tea stall', proxy: '91234567', registered: 'yes', recipient: 'Recipient' };
@@ -50,13 +51,15 @@ test('photo settings are all or nothing', () => {
 });
 
 test.skipIf(!testDatabaseUrl)('a shop member attaches, replaces and removes a photo', async (t) => {
-  const repo = new PosRepository(await testDatabase(t));
+  const pool = await testDatabase(t);
+  const repo = new PosRepository(pool);
   const s3 = await fakeS3(t);
   const app = await httpApp(t, repo, undefined, true, s3.storage);
   const founder = await app.signIn('founder');
   const stranger = await app.signIn('stranger');
   await app.post('/shops/new', store, founder);
   const shop = (await repo.shops(await repo.account('https://identity.example', 'founder')))[0]!;
+  await setFeature(pool, shop.id);
   const sale = await app.post(
     '/payments',
     { shop: shop.id, submission: randomUUID(), amount: '5.00' },
@@ -146,12 +149,14 @@ test.skipIf(!testDatabaseUrl)('a shop member attaches, replaces and removes a ph
 test.skipIf(!testDatabaseUrl)(
   'voided payments keep a viewable photo that cannot change',
   async (t) => {
-    const repo = new PosRepository(await testDatabase(t));
+    const pool = await testDatabase(t);
+    const repo = new PosRepository(pool);
     const s3 = await fakeS3(t);
     const app = await httpApp(t, repo, undefined, true, s3.storage);
     const founder = await app.signIn('founder');
     await app.post('/shops/new', store, founder);
     const shop = (await repo.shops(await repo.account('https://identity.example', 'founder')))[0]!;
+    await setFeature(pool, shop.id);
     const sale = await app.post(
       '/payments',
       { shop: shop.id, submission: randomUUID(), amount: '5.00' },
@@ -184,12 +189,14 @@ test.skipIf(!testDatabaseUrl)(
 test.skipIf(!testDatabaseUrl)(
   'a storage failure keeps the payment page and leaves no row',
   async (t) => {
-    const repo = new PosRepository(await testDatabase(t));
+    const pool = await testDatabase(t);
+    const repo = new PosRepository(pool);
     const s3 = await fakeS3(t, { failPuts: () => true });
     const app = await httpApp(t, repo, undefined, true, s3.storage);
     const founder = await app.signIn('founder');
     await app.post('/shops/new', store, founder);
     const shop = (await repo.shops(await repo.account('https://identity.example', 'founder')))[0]!;
+    await setFeature(pool, shop.id);
     const sale = await app.post(
       '/payments',
       { shop: shop.id, submission: randomUUID(), amount: '5.00' },
@@ -209,12 +216,14 @@ test.skipIf(!testDatabaseUrl)(
 );
 
 test.skipIf(!testDatabaseUrl)('resetting sales deletes the stored photos', async (t) => {
-  const repo = new PosRepository(await testDatabase(t));
+  const pool = await testDatabase(t);
+  const repo = new PosRepository(pool);
   const s3 = await fakeS3(t);
   const app = await httpApp(t, repo, undefined, true, s3.storage);
   const founder = await app.signIn('founder');
   await app.post('/shops/new', store, founder);
   const shop = (await repo.shops(await repo.account('https://identity.example', 'founder')))[0]!;
+  await setFeature(pool, shop.id);
   for (const amount of ['5.00', '6.00']) {
     const sale = await app.post(
       '/payments',
@@ -239,7 +248,8 @@ test.skipIf(!testDatabaseUrl)('resetting sales deletes the stored photos', async
 test.skipIf(!testDatabaseUrl)(
   'without photo storage there are no photo controls or routes',
   async (t) => {
-    const repo = new PosRepository(await testDatabase(t));
+    const pool = await testDatabase(t);
+    const repo = new PosRepository(pool);
     const app = await httpApp(t, repo, undefined, true);
     const founder = await app.signIn('founder');
     await app.post('/shops/new', store, founder);
@@ -267,12 +277,14 @@ test.skipIf(!testDatabaseUrl)(
 );
 
 test.skipIf(!testDatabaseUrl)('adding a photo works at 320 px with Extra large text', async (t) => {
-  const repo = new PosRepository(await testDatabase(t));
+  const pool = await testDatabase(t);
+  const repo = new PosRepository(pool);
   const s3 = await fakeS3(t);
   const app = await httpApp(t, repo, undefined, true, s3.storage);
   const founder = await app.signIn('founder');
   await app.post('/shops/new', store, founder);
   const shop = (await repo.shops(await repo.account('https://identity.example', 'founder')))[0]!;
+  await setFeature(pool, shop.id);
   const sale = await app.post(
     '/payments',
     { shop: shop.id, submission: randomUUID(), amount: '5.00' },
@@ -315,13 +327,15 @@ test.skipIf(!testDatabaseUrl)('adding a photo works at 320 px with Extra large t
 test.skipIf(!testDatabaseUrl)(
   'the photo comes below the QR and the tags, above the actors',
   async (t) => {
-    const repo = new PosRepository(await testDatabase(t));
+    const pool = await testDatabase(t);
+    const repo = new PosRepository(pool);
     const s3 = await fakeS3(t);
     const app = await httpApp(t, repo, undefined, true, s3.storage);
     const founder = await app.signIn('founder');
     await app.post('/shops/new', store, founder);
     const account = await repo.account('https://identity.example', 'founder');
     const shop = (await repo.shops(account))[0]!;
+    await setFeature(pool, shop.id);
     const fields = { shop: shop.id };
     const order = (html: string) => {
       const at = (needle: string) => {
@@ -378,5 +392,120 @@ test.skipIf(!testDatabaseUrl)(
       html.indexOf('class="payment-tag">Gift') < html.indexOf('<figure class="payment-photo">')
     );
     assert.ok(html.indexOf('<figure class="payment-photo">') < html.indexOf('<dl class="actors">'));
+  }
+);
+
+async function shopWithPayment(
+  subject: string,
+  app: Awaited<ReturnType<typeof httpApp>>,
+  repo: PosRepository
+) {
+  const session = await app.signIn(subject);
+  await app.post('/shops/new', store, session);
+  const shop = (await repo.shops(await repo.account('https://identity.example', subject)))[0]!;
+  const sale = await app.post(
+    '/payments',
+    { shop: shop.id, submission: randomUUID(), amount: '5.00' },
+    session
+  );
+  return { session, shop, path: sale.headers.get('location')!, fields: { shop: shop.id } };
+}
+const jpeg = {
+  bytes: Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 1]),
+  name: 'a.jpg',
+  type: 'image/jpeg',
+};
+
+test.skipIf(!testDatabaseUrl)('photos are off for a shop with no row or a false row', async (t) => {
+  const pool = await testDatabase(t);
+  const repo = new PosRepository(pool);
+  const s3 = await fakeS3(t);
+  const app = await httpApp(t, repo, undefined, true, s3.storage);
+  const one = await shopWithPayment('founder', app, repo);
+  for (const label of ['no row', 'false row']) {
+    if (label === 'false row') await setFeature(pool, one.shop.id, false);
+    const page = await (await app.get(one.path, one.session)).text();
+    assert.doesNotMatch(page, /photo/i, label);
+    assert.equal((await app.get(`${one.path}/photo`, one.session)).status, 404, label);
+    assert.equal(
+      (await app.upload(`${one.path}/photo`, one.fields, jpeg, one.session)).status,
+      404,
+      label
+    );
+    assert.equal((await app.post(`${one.path}/photo/remove`, one.fields, one.session)).status, 404);
+  }
+  assert.equal(s3.objects.size, 0);
+  // A feature with another name does not switch photos on.
+  await setFeature(pool, one.shop.id, true, 'something_else');
+  assert.equal((await app.get(`${one.path}/photo`, one.session)).status, 404);
+});
+
+test.skipIf(!testDatabaseUrl)(
+  'the switch is per shop and takes effect without a restart',
+  async (t) => {
+    const pool = await testDatabase(t);
+    const repo = new PosRepository(pool);
+    const s3 = await fakeS3(t);
+    const app = await httpApp(t, repo, undefined, true, s3.storage);
+    const on = await shopWithPayment('founder', app, repo);
+    const off = await shopWithPayment('neighbour', app, repo);
+    await setFeature(pool, on.shop.id);
+    assert.equal((await app.upload(`${on.path}/photo`, on.fields, jpeg, on.session)).status, 303);
+    assert.equal(
+      (await app.upload(`${off.path}/photo`, off.fields, jpeg, off.session)).status,
+      404
+    );
+    assert.equal(s3.objects.size, 1);
+
+    // Switching off hides the photo without deleting it; switching back on restores it.
+    await setFeature(pool, on.shop.id, false);
+    assert.equal((await app.get(`${on.path}/photo`, on.session)).status, 404);
+    assert.doesNotMatch(await (await app.get(on.path, on.session)).text(), /payment-photo/);
+    assert.equal(s3.objects.size, 1);
+    assert.equal((await pool.query('SELECT 1 FROM payment_photos')).rowCount, 1);
+    await setFeature(pool, on.shop.id, true);
+    assert.equal((await app.get(`${on.path}/photo`, on.session)).status, 200);
+    assert.match(await (await app.get(on.path, on.session)).text(), /payment-photo/);
+  }
+);
+
+test.skipIf(!testDatabaseUrl)(
+  'resetting sales deletes photos even when the feature is off',
+  async (t) => {
+    const pool = await testDatabase(t);
+    const repo = new PosRepository(pool);
+    const s3 = await fakeS3(t);
+    const app = await httpApp(t, repo, undefined, true, s3.storage);
+    const one = await shopWithPayment('founder', app, repo);
+    await setFeature(pool, one.shop.id);
+    await app.upload(`${one.path}/photo`, one.fields, jpeg, one.session);
+    assert.equal(s3.objects.size, 1);
+    await setFeature(pool, one.shop.id, false);
+    assert.equal(
+      (await app.post('/store/reset', { shop: one.shop.id, confirm: store.name }, one.session))
+        .status,
+      303
+    );
+    assert.equal(s3.objects.size, 0);
+  }
+);
+
+test.skipIf(!testDatabaseUrl)(
+  'featureEnabled reads the owner shop in single-shop mode',
+  async (t) => {
+    const pool = await testDatabase(t);
+    const repo = new PosRepository(pool);
+    const owner = await repo.account('https://identity.example', 'solo');
+    await repo.saveStore(owner, {
+      display_name: 'Solo',
+      proxy_type: 'mobile',
+      proxy_value: '+6591234567',
+      recipient_name: 'Recipient',
+    });
+    const { rows } = await pool.query('SELECT id FROM stores WHERE owner_id = $1', [owner]);
+    assert.equal(await repo.featureEnabled(owner, 'photo_upload'), false);
+    await setFeature(pool, rows[0].id);
+    assert.equal(await repo.featureEnabled(owner, 'photo_upload'), true);
+    assert.equal(await repo.featureEnabled(owner, 'other'), false);
   }
 );

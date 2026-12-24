@@ -8,6 +8,8 @@ const tableGrants = [
   { privileges: ['INSERT', 'UPDATE'], tables: ['accounts', 'stores', 'payments'] },
   { privileges: ['INSERT', 'DELETE'], tables: ['login_attempts', 'sessions'] },
   { privileges: ['SELECT', 'INSERT'], tables: ['shop_members', 'shop_invitations'] },
+  // Feature switches are changed by the operator in the database; the app only reads them.
+  { privileges: ['SELECT'], tables: ['shop_features'] },
   { privileges: ['SELECT', 'INSERT'], tables: ['shop_tags', 'payment_tags'] },
   { privileges: ['DELETE'], tables: ['payment_tags', 'shop_tags'] },
   // A payment's optional photo is added, replaced and removed; reset removes rows by cascade.

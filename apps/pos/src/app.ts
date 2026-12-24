@@ -11,6 +11,7 @@ import {
 import express, { type Request, type Response } from 'express';
 import { posIcon, posLogo, posPreview } from './brand';
 import { type CounterReply, counterViewHeader, counterViewVersion } from './counter-view';
+import { photoUpload } from './features';
 import type { IdentityProvider } from './identity';
 import { isLocale, type Locale, localeFromPreference, messages } from './locale';
 import {
@@ -434,17 +435,24 @@ export function createApp(
     const ids = [payment.created_by, payment.received_by, payment.voided_by].filter(
       (id): id is string => !!id
     );
+    const photosEnabled = await photosOn(response);
     const [people, tags, stored] = await Promise.all([
       repository.actors(ids),
       repository.paymentTagLabels(payment),
-      photos ? repository.paymentPhoto(paymentScope(response), payment.reference) : undefined,
+      photosEnabled
+        ? repository.paymentPhoto(paymentScope(response), payment.reference)
+        : undefined,
     ]);
     return sendPaymentPage(
       response,
       { ...payment, tags },
-      { ...options, people, ...(photos && { photo: !!stored }) }
+      { ...options, people, ...(photosEnabled && { photo: !!stored }) }
     );
   }
+
+  /** Photos need the R2 settings and the shop's own switch; no row or a false row means off. */
+  const photosOn = async (response: Response) =>
+    !!photos && repository.featureEnabled(paymentScope(response), photoUpload);
 
   const shopError = (response: Response, error?: unknown) =>
     requestError(
@@ -1082,6 +1090,7 @@ export function createApp(
   if (photos) {
     const storage = photos;
     app.get('/payments/:reference/photo', async (request, response) => {
+      if (!(await photosOn(response))) return notFound(response);
       const payment = await paymentFor(request, response);
       const stored =
         payment && (await repository.paymentPhoto(paymentScope(response), payment.reference));
@@ -1099,6 +1108,7 @@ export function createApp(
     });
 
     app.post('/payments/:reference/photo', async (request, response) => {
+      if (!(await photosOn(response))) return notFound(response);
       const form = await readPhotoForm(request);
       if (!form) return requestError(response, 400, messages[requestLocale(response)].invalidPhoto);
       request.body = form.fields;
@@ -1142,6 +1152,7 @@ export function createApp(
     });
 
     app.post('/payments/:reference/photo/remove', async (request, response) => {
+      if (!(await photosOn(response))) return notFound(response);
       if (!matchesShop(request, response)) return shopError(response);
       if (inactive(response)) return shopError(response, new ShopInactive());
       const payment = await paymentFor(request, response);
