@@ -3,6 +3,12 @@ import { replaceIfStale } from './container-build.mjs';
 import { routePosRequest } from './routing.ts';
 
 const port = 3000;
+const photoNames = [
+  'POS_PHOTOS_ENDPOINT',
+  'POS_PHOTOS_BUCKET',
+  'POS_PHOTOS_ACCESS_KEY_ID',
+  'POS_PHOTOS_SECRET_ACCESS_KEY',
+];
 
 export class PosContainer extends DurableObject {
   async fetch(request) {
@@ -35,6 +41,10 @@ export class PosContainer extends DurableObject {
         POS_ORIGIN,
         POS_SHARED_SHOPS: this.env.POS_SHARED_SHOPS ?? 'false',
         POS_BUILD: this.env.POS_BUILD ?? 'dev',
+        // Photo storage is optional: pass the settings on only when all of them exist.
+        ...(photoNames.every((name) => this.env[name])
+          ? Object.fromEntries(photoNames.map((name) => [name, this.env[name]]))
+          : {}),
         PORT: String(port),
       },
     });

@@ -3,6 +3,7 @@ import { createApp } from './app';
 import { readConfig } from './config';
 import { loadLocalEnv } from './env';
 import { googleIdentity } from './identity';
+import { photoStorage } from './photo-storage';
 import { PosRepository } from './repository';
 
 loadLocalEnv();
@@ -18,7 +19,8 @@ const app = createApp(
   new PosRepository(pool),
   googleIdentity(config.origin, config.clientId, config.clientSecret),
   config.sharedShops,
-  config.build
+  config.build,
+  config.photos && photoStorage(config.photos)
 );
 const server = app.listen(config.port, () =>
   console.info(`PayNow POS listening on port ${config.port}`)

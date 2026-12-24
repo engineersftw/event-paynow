@@ -34,10 +34,36 @@ function poolerUrl(name, certificate) {
   return url.href;
 }
 
+const photoNames = [
+  'POS_PHOTOS_ENDPOINT',
+  'POS_PHOTOS_BUCKET',
+  'POS_PHOTOS_ACCESS_KEY_ID',
+  'POS_PHOTOS_SECRET_ACCESS_KEY',
+];
+
+/** Photo storage is optional; setting only some of its values is a configuration mistake. */
+function photoSettings() {
+  const present = photoNames.filter((name) => env[name]?.trim());
+  if (!present.length) return undefined;
+  if (present.length < photoNames.length) {
+    throw new Error(`Set all of ${photoNames.join(', ')} or none of them`);
+  }
+  const endpoint = URL.parse(env.POS_PHOTOS_ENDPOINT);
+  if (endpoint?.protocol !== 'https:' || endpoint.origin !== env.POS_PHOTOS_ENDPOINT) {
+    throw new Error('POS_PHOTOS_ENDPOINT must be an HTTPS origin with no path or trailing slash');
+  }
+  return Object.fromEntries(photoNames.map((name) => [name, env[name]]));
+}
+
 function runtimeSecrets() {
+  const photos = photoSettings();
   return {
     DATABASE_URL: poolerUrl('POS_RUNTIME_DATABASE_URL', '/app/supabase-ca.crt'),
     GOOGLE_CLIENT_SECRET: required('GOOGLE_CLIENT_SECRET'),
+    ...(photos && {
+      POS_PHOTOS_ACCESS_KEY_ID: photos.POS_PHOTOS_ACCESS_KEY_ID,
+      POS_PHOTOS_SECRET_ACCESS_KEY: photos.POS_PHOTOS_SECRET_ACCESS_KEY,
+    }),
   };
 }
 
@@ -65,6 +91,10 @@ switch (process.argv[2]) {
       POS_SHARED_SHOPS: sharedShops,
       POS_CONTAINER_PLACEMENT: placement,
       POS_BUILD: buildId(env.GITHUB_SHA),
+      ...(photoSettings() && {
+        POS_PHOTOS_ENDPOINT: env.POS_PHOTOS_ENDPOINT,
+        POS_PHOTOS_BUCKET: env.POS_PHOTOS_BUCKET,
+      }),
     };
     runtimeSecrets();
     required('CLOUDFLARE_API_TOKEN');

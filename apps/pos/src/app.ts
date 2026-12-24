@@ -20,6 +20,8 @@ import {
   parseTagName,
 } from './payment-tags';
 import { payNowQrLogo } from './paynow-qr-logo';
+import { imageType, type PhotoStorage } from './photo-storage';
+import { readPhotoForm } from './photo-upload';
 import { parseReportQuery, reportPath } from './report';
 import { reportCsvHeader, reportCsvRow } from './report-csv';
 import type { Payment, Person, PosRepository, Shop } from './repository';
@@ -165,6 +167,7 @@ async function sendPaymentPage(
     editAmount?: string;
     editDetails?: PaymentDetailsDraft;
     people?: Map<string, Person>;
+    photo?: boolean;
   }
 ) {
   let qrSvg: string | undefined;
@@ -194,7 +197,8 @@ export function createApp(
   repository: PosRepository,
   identity: IdentityProvider,
   sharedShops = false,
-  build = 'dev'
+  build = 'dev',
+  photos?: PhotoStorage
 ) {
   const app = express();
   const cookieOptions = {
@@ -430,11 +434,16 @@ export function createApp(
     const ids = [payment.created_by, payment.received_by, payment.voided_by].filter(
       (id): id is string => !!id
     );
-    const [people, tags] = await Promise.all([
+    const [people, tags, stored] = await Promise.all([
       repository.actors(ids),
       repository.paymentTagLabels(payment),
+      photos ? repository.paymentPhoto(paymentScope(response), payment.reference) : undefined,
     ]);
-    return sendPaymentPage(response, { ...payment, tags }, { ...options, people });
+    return sendPaymentPage(
+      response,
+      { ...payment, tags },
+      { ...options, people, ...(photos && { photo: !!stored }) }
+    );
   }
 
   const shopError = (response: Response, error?: unknown) =>
@@ -624,7 +633,20 @@ export function createApp(
           .status(422)
           .send(resetSalesPage(locale, shop, messages[locale].resetMismatch));
       }
-      await writeInShop(response, (repo) => repo.resetSales(shop.id, response.locals.owner), true);
+      const keys = await writeInShop(
+        response,
+        async (repo) => {
+          const photoKeys = photos ? await repo.photoKeys(shop.id) : [];
+          await repo.resetSales(shop.id, response.locals.owner);
+          return photoKeys;
+        },
+        true
+      );
+      // The sales are already gone; a failed delete only leaves unreachable files behind.
+      if (photos && keys.length) {
+        const failed = await photos.remove(keys).catch(() => keys.length);
+        if (failed) console.error(`POS photo cleanup left ${failed} files after a sales reset`);
+      }
       return response.redirect(303, '/store');
     });
     app.get('/invite', async (request, response) => {
@@ -1056,6 +1078,89 @@ export function createApp(
     if (revision !== undefined && revision !== String(payment.revision)) return notFound(response);
     return response.type('png').send(await paymentQrPng(payment.payload));
   });
+
+  if (photos) {
+    const storage = photos;
+    app.get('/payments/:reference/photo', async (request, response) => {
+      const payment = await paymentFor(request, response);
+      const stored =
+        payment && (await repository.paymentPhoto(paymentScope(response), payment.reference));
+      if (!stored) return notFound(response);
+      let object: globalThis.Response | undefined;
+      try {
+        object = await storage.get(stored.object_key);
+      } catch {
+        console.error('POS photo storage read failed');
+        return response.status(503).type('text').send('Photo unavailable');
+      }
+      if (!object?.body) return notFound(response);
+      response.type(stored.content_type).set('Content-Disposition', 'inline');
+      return pipeline(Readable.fromWeb(object.body as never), response);
+    });
+
+    app.post('/payments/:reference/photo', async (request, response) => {
+      const form = await readPhotoForm(request);
+      if (!form) return requestError(response, 400, messages[requestLocale(response)].invalidPhoto);
+      request.body = form.fields;
+      if (!matchesShop(request, response)) return shopError(response);
+      if (inactive(response)) return shopError(response, new ShopInactive());
+      const payment = await paymentFor(request, response);
+      if (!payment) return notFound(response);
+      if (payment.status === 'voided') return conflict(response, payment);
+      const copy = messages[requestLocale(response)];
+      const type = form.photo && imageType(form.photo);
+      if (!form.photo || !type) {
+        return showPayment(response.status(422), payment, { error: copy.invalidPhoto });
+      }
+      const key = `shops/${payment.shop_id}/${randomUUID()}`;
+      try {
+        await storage.put(key, form.photo, type);
+      } catch {
+        console.error('POS photo storage write failed');
+        return showPayment(response.status(503), payment, { error: copy.photoUnavailable });
+      }
+      let saved: { previous: string | null } | undefined;
+      try {
+        saved = await writeInShop(response, (repo) =>
+          repo.setPhoto(paymentScope(response), payment.reference, {
+            key,
+            type,
+            size: form.photo!.length,
+          })
+        );
+      } catch (error) {
+        await storage.remove([key]);
+        if (error instanceof ShopChanged) return shopError(response, error);
+        return showPayment(response.status(503), payment, { error: copy.photoUnavailable });
+      }
+      if (!saved) {
+        await storage.remove([key]);
+        return conflict(response, await paymentFor(request, response));
+      }
+      if (saved.previous) await storage.remove([saved.previous]);
+      return response.redirect(303, `/payments/${payment.reference}`);
+    });
+
+    app.post('/payments/:reference/photo/remove', async (request, response) => {
+      if (!matchesShop(request, response)) return shopError(response);
+      if (inactive(response)) return shopError(response, new ShopInactive());
+      const payment = await paymentFor(request, response);
+      if (!payment) return notFound(response);
+      if (payment.status === 'voided') return conflict(response, payment);
+      try {
+        const key = await writeInShop(response, (repo) =>
+          repo.removePhoto(paymentScope(response), payment.reference)
+        );
+        if (key) await storage.remove([key]);
+      } catch (error) {
+        if (error instanceof ShopChanged) return shopError(response, error);
+        return showPayment(response.status(503), payment, {
+          error: messages[requestLocale(response)].photoUnavailable,
+        });
+      }
+      return response.redirect(303, `/payments/${payment.reference}`);
+    });
+  }
 
   app.post('/payments/:reference/details', async (request, response) => {
     if (!matchesShop(request, response)) return shopError(response);

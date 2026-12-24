@@ -35,6 +35,21 @@ If the POS cannot confirm a new sale, select **Retry this sale** to submit the s
 
 Reports can filter by any selected tag. The billed and confirmed totals still cover the entire date range. The CSV matches the filtered rows and appends a `tags` column after `payment_method`. Tagged rows use a JSON array of names and untagged rows leave the cell empty. Existing columns keep their positions.
 
+## Payment photos
+
+A shop member can attach one optional photo to a pending or received payment, replace it or remove it from the payment page. JPEG, PNG and WebP files up to 10 MB are accepted; the type is decided from the file's bytes, and HEIC is refused. The photo is private: it is stored in a Cloudflare R2 bucket with no public address, and the POS serves it only to members of the payment's shop at `/payments/<reference>/photo` with `Cache-Control: private, no-store`. Everyone in the shop can see it. Voided payments keep their photo but it can no longer be changed, and **Reset sales** deletes the shop's photos.
+
+The feature is off until all four settings exist, so existing deployments are unchanged:
+
+| Setting | Kind | Value |
+| --- | --- | --- |
+| `POS_PHOTOS_ENDPOINT` | variable | `https://<account id>.r2.cloudflarestorage.com` (an HTTPS origin; `http://127.0.0.1` is allowed locally) |
+| `POS_PHOTOS_BUCKET` | variable | the bucket name |
+| `POS_PHOTOS_ACCESS_KEY_ID` | secret | an R2 API token's access key id |
+| `POS_PHOTOS_SECRET_ACCESS_KEY` | secret | its secret access key |
+
+To set it up, create a bucket with `wrangler r2 bucket create pos-payment-photos` and leave public access off. In the Cloudflare dashboard open R2, **Manage API tokens**, and create a token with **Object Read & Write** on that bucket only. Add the two variables and the two secrets to the `pos-production` GitHub environment and run **Deploy POS**. The Worker passes them to the container like the database URL. Locally, any S3-compatible server such as MinIO works. If a photo cannot be stored the payment page shows an error and nothing else changes; if deleting a file fails after a reset, the POS logs a count and the unreachable files can be removed from the bucket.
+
 ## Operating multiple shops
 
 When shared shops are enabled, open the **Switch shop** icon in the header and select a shop to go straight to its checkout. The menu marks your active shop. Choose **All shops** at the bottom to open the full shop list or create another shop. Each shop has its own PayNow destination and recent payments. The selection lasts for the current sign-in session. A tab left open on the previous shop will ask you to reopen checkout before submitting a payment or settings change.

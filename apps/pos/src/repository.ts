@@ -683,6 +683,61 @@ export class PosRepository {
     throw new Error('Unable to reserve a payment reference.');
   }
 
+  async paymentPhoto(scope: Scope, reference: string) {
+    const { rows } = await this.db.query<{ object_key: string; content_type: string }>(
+      `SELECT ph.object_key, ph.content_type
+       FROM payment_photos ph JOIN payments p ON p.shop_id = ph.shop_id AND p.reference = ph.reference
+       WHERE p.${scopeColumn(scope)} = $1 AND p.reference = $2`,
+      [scopeId(scope), reference]
+    );
+    return rows[0];
+  }
+
+  /** Sets the photo of a pending or received payment; returns the previous object key, if any. */
+  async setPhoto(
+    scope: Scope,
+    reference: string,
+    photo: { key: string; type: string; size: number }
+  ): Promise<{ previous: string | null } | undefined> {
+    const { rows } = await this.db.query<{ previous: string | null }>(
+      `WITH target AS (
+         SELECT shop_id, reference FROM payments
+         WHERE ${scopeColumn(scope)} = $1 AND reference = $2 AND status IN ('pending', 'received')
+       ), old AS (
+         SELECT ph.object_key FROM payment_photos ph JOIN target t
+           ON t.shop_id = ph.shop_id AND t.reference = ph.reference
+       )
+       INSERT INTO payment_photos (shop_id, reference, object_key, content_type, size_bytes, created_by)
+       SELECT shop_id, reference, $3, $4, $5, $6 FROM target
+       ON CONFLICT (shop_id, reference) DO UPDATE SET
+         object_key = EXCLUDED.object_key, content_type = EXCLUDED.content_type,
+         size_bytes = EXCLUDED.size_bytes, created_by = EXCLUDED.created_by, created_at = now()
+       RETURNING (SELECT object_key FROM old) AS previous`,
+      [scopeId(scope), reference, photo.key, photo.type, photo.size, actor(scope)]
+    );
+    return rows[0];
+  }
+
+  /** Removes the photo of a pending or received payment; returns its object key. */
+  async removePhoto(scope: Scope, reference: string) {
+    const { rows } = await this.db.query<{ object_key: string }>(
+      `DELETE FROM payment_photos ph USING payments p
+       WHERE p.shop_id = ph.shop_id AND p.reference = ph.reference
+         AND p.${scopeColumn(scope)} = $1 AND p.reference = $2 AND p.status IN ('pending', 'received')
+       RETURNING ph.object_key`,
+      [scopeId(scope), reference]
+    );
+    return rows[0]?.object_key;
+  }
+
+  async photoKeys(shop: string) {
+    const { rows } = await this.db.query<{ object_key: string }>(
+      'SELECT object_key FROM payment_photos WHERE shop_id = $1',
+      [shop]
+    );
+    return rows.map((row) => row.object_key);
+  }
+
   async paymentTagLabels(payment: Payment) {
     const { rows } = await this.db.query<{ label: string }>(
       `SELECT t.label FROM payment_tags pt JOIN shop_tags t
