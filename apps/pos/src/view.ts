@@ -960,7 +960,6 @@ ${tagPicker(copy, editDetails?.tags ?? payment.tags?.join('\n') ?? '', shop)}
 <div class="store-name">${escapeHtml(payment.merchant_name)}</div>
 <h1 class="total"><span>SGD</span> ${amount}</h1>
 ${payment.description ? `<p class="description">${escapeHtml(payment.description)}</p>` : ''}
-${photoImage}
 ${error ? `<p class="error" role="alert">${escapeHtml(error)}</p>` : ''}
 ${
   active
@@ -970,10 +969,12 @@ ${payment.original_amount_cents === null ? '' : `<p class="muted">${copy.replace
 <p class="muted">${copy.checkBank}</p>
 <form method="post" action="/payments/${reference}/receive">${revision}<button class="primary">${copy.markReceived}</button></form>
 ${details}
+${photoImage}
 ${actors ? `<dl class="actors">${actors}</dl>` : ''}
 ${editor}${photoControls}
 <div class="payment-links"><a href="/">${copy.backToCheckout}</a><a href="/payments/${reference}/void">${copy.voidPayment}</a></div>`
     : `${details}
+${photoImage}
 ${actors ? `<dl class="actors">${actors}</dl>` : ''}
 ${
   payment.status === 'pending'

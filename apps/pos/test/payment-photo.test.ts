@@ -311,3 +311,72 @@ test.skipIf(!testDatabaseUrl)('adding a photo works at 320 px with Extra large t
     await browser.close();
   }
 });
+
+test.skipIf(!testDatabaseUrl)(
+  'the photo comes below the QR and the tags, above the actors',
+  async (t) => {
+    const repo = new PosRepository(await testDatabase(t));
+    const s3 = await fakeS3(t);
+    const app = await httpApp(t, repo, undefined, true, s3.storage);
+    const founder = await app.signIn('founder');
+    await app.post('/shops/new', store, founder);
+    const account = await repo.account('https://identity.example', 'founder');
+    const shop = (await repo.shops(account))[0]!;
+    const fields = { shop: shop.id };
+    const order = (html: string) => {
+      const at = (needle: string) => {
+        const index = html.indexOf(needle);
+        assert.ok(index >= 0, needle);
+        return index;
+      };
+      return {
+        qr: html.includes('class="payment-qr"') ? at('class="payment-qr"') : -1,
+        description: at('class="description"'),
+        tag: at('class="payment-tag">Gift'),
+        photo: at('<figure class="payment-photo">'),
+        actors: at('<dl class="actors">'),
+        edit: at('class="payment-edit"'),
+      };
+    };
+    const make = async (amount: string) => {
+      const sale = await app.post(
+        '/payments',
+        { ...fields, submission: randomUUID(), amount, description: 'Gift box', tags: 'Gift' },
+        founder
+      );
+      const path = sale.headers.get('location')!;
+      await app.upload(
+        `${path}/photo`,
+        fields,
+        { bytes: png(), name: 'a.png', type: 'image/png' },
+        founder
+      );
+      return path;
+    };
+    const revision = async (path: string) =>
+      String((await repo.payment({ account, shopId: shop.id }, path.split('/').at(-1)!))!.revision);
+
+    const pending = await make('5.00');
+    const first = order(await (await app.get(pending, founder)).text());
+    assert.ok(first.description < first.qr && first.qr < first.tag);
+    assert.ok(first.tag < first.photo && first.photo < first.actors && first.actors < first.edit);
+
+    const received = await make('6.00');
+    await app.post(
+      `${received}/receive`,
+      { ...fields, revision: await revision(received) },
+      founder
+    );
+    const second = order(await (await app.get(received, founder)).text());
+    assert.ok(second.description < second.tag && second.tag < second.photo);
+    assert.ok(second.photo < second.actors && second.actors < second.edit);
+
+    const voided = await make('7.00');
+    await app.post(`${voided}/void`, { ...fields, revision: await revision(voided) }, founder);
+    const html = await (await app.get(voided, founder)).text();
+    assert.ok(
+      html.indexOf('class="payment-tag">Gift') < html.indexOf('<figure class="payment-photo">')
+    );
+    assert.ok(html.indexOf('<figure class="payment-photo">') < html.indexOf('<dl class="actors">'));
+  }
+);
