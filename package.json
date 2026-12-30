@@ -15,13 +15,15 @@
     "web:deploy": "pnpm --filter @event-paynow/telegram-bots run web:deploy",
     "deploy": "pnpm --filter @event-paynow/telegram-bots run deploy",
     "test": "pnpm --filter @event-paynow/telegram-bots run test",
+    "verify": "pnpm run qr:build && node scripts/verify-proofs.mjs",
     "test:watch": "pnpm --filter @event-paynow/telegram-bots run test:watch",
     "db:migrate:local": "pnpm --filter @event-paynow/telegram-bots run db:migrate:local",
     "db:generate": "pnpm --filter @event-paynow/telegram-bots run db:generate",
     "video": "pnpm --filter @event-paynow/telegram-bots run video"
   },
   "devDependencies": {
-    "@biomejs/biome": "^2.6.6"
+    "@biomejs/biome": "^2.6.6",
+    "lemmascript": "0.6.26"
   },
   "packageManager": "pnpm@12.29.0"
 }

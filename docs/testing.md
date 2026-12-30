@@ -67,6 +67,40 @@ pnpm test          # runs all pools
 pnpm run test:watch  # watch mode
 ```
 
+## Split PayNow rounding proof
+
+Install the Dafny release in `.dafny-version` and put `dafny` on PATH. The frozen
+pnpm install supplies LemmaScript. From the repository root, run:
+
+```bash
+pnpm run verify
+```
+
+`LemmaScript-files.txt` lists the production sources checked with Dafny. The
+pilot covers `splitEqually`: the summary and QR confirmation use the same
+stored inputs, with a typed bill parsed as integer cents and capped at
+10,000,000 cents. The conversation validates a headcount of 2 to 100 and at
+most the bill in cents before reaching confirmation. Revisit the contracts
+if those input rules change.
+
+The generated model uses exact arithmetic. At the supported cap a
+non-integer quotient is at least 0.01 from the nearest integer, comfortably
+above binary64 division's rounding error here. An exact quotient is a
+representable integer. The Node suite compares the JavaScript results against
+a BigInt calculation around rounding boundaries and the cap.
+
+Commit both `split-math.dfy.gen` (generated) and `split-math.dfy` (generated
+code with handwritten proof steps). After editing the TypeScript or its
+contracts, regenerate and review both files:
+
+```bash
+pnpm exec lsc regen --backend=dafny apps/telegram-bots/src/commands/split-math.ts
+pnpm run verify
+```
+
+GitHub Actions runs the same verification command as a separate advisory
+check. Proof errors and stale generated artifacts fail that check.
+
 ## Signed webhook journeys in CI
 
 Run the Simple, Event and Split journeys with:

@@ -41,6 +41,34 @@ jobs:
       - run: pnpm --filter @event-paynow/telegram-bots exec vitest run --project node
       - run: pnpm --filter @event-paynow/telegram-bots exec vitest run --project workers
 
+  proofs:
+    name: LemmaScript proofs
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Install pinned Dafny
+        run: |
+          version=$(cat .dafny-version)
+          archive="dafny-${version}-x64-ubuntu-22.04.zip"
+          cd "$RUNNER_TEMP"
+          curl --fail --silent --show-error --location --retry 3 \
+            --output "$archive" "https://github.com/dafny-lang/dafny/releases/download/v${version}/${archive}"
+          printf '%s  %s\n' 'a46a9ff7cdd720f7955854c78e95df13f4cfe6b80691b05f8654fe19e8267179' "$archive" | sha256sum --check
+          unzip -q "$archive"
+          printf '%s\n' "$RUNNER_TEMP/dafny" >> "$GITHUB_PATH"
+      - run: pnpm run verify
+
   pos:
     name: POS build + tests
     runs-on: ubuntu-latest
