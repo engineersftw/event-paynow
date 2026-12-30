@@ -13,6 +13,14 @@ export function parsePeople(input: string, totalCents: number): number | null {
 }
 
 /** One share rounded up to a whole cent (integers only), so the payer is never short. */
+// The bot gets integer cents from parseAmount (cap: 10,000,000) and validates the headcount.
+//@ verify
+//@ requires 2 <= people && people <= 100
+//@ requires people <= totalCents && totalCents <= 10000000
+//@ ensures \result.shareCents > 0
+//@ ensures \result.collectedCents == \result.shareCents * people
+//@ ensures \result.overCents == \result.collectedCents - totalCents
+//@ ensures 0 <= \result.overCents && \result.overCents < people
 export function splitEqually(totalCents: number, people: number) {
   const shareCents = Math.ceil(totalCents / people);
   const collectedCents = shareCents * people;
@@ -37,6 +45,7 @@ export const MAX_CUSTOM_PEOPLE = 20;
 export const MAX_NAME_LENGTH = 20;
 /** A mention is not subject to the plain-name limit; a Telegram username is at most 32 characters. */
 export const MAX_MENTION_LENGTH = 33;
+//@ skip
 const USERNAME_MENTION = /^@([A-Za-z][A-Za-z0-9_]{4,31})$/;
 
 export type CustomList = { ok: true; entries: SplitEntry[] } | { ok: false; error: string };

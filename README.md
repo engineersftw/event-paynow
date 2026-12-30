@@ -21,6 +21,7 @@ A Telegram bot on Cloudflare Workers that generates SGQR PayNow QR codes for col
 - **Conversation state**: Per-chat Durable Objects with 10-minute idle expiry
 - **Automatic deploys**: GitHub Actions deploys the Worker and Pages from `main` when their files change
 - **Two-pool testing**: Node pool for runtime-agnostic core, Workers pool for D1/DO integration
+- **Equal split proof**: LemmaScript and Dafny check the Split PayNow Bot's rounding in advisory CI. See the [testing guide](docs/testing.md#split-paynow-rounding-proof) for local verification.
 
 ## Using the bot
 

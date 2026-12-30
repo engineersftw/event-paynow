@@ -1,7 +1,10 @@
+import { MAX_CENTS } from '@engineersftw/sg-payment-qr';
 import { describe, expect, it } from 'vitest';
 import {
   applyLeftover,
   groupByAmount,
+  MAX_PEOPLE,
+  MIN_PEOPLE,
   parseCustomList,
   parsePeople,
   splitEqually,
@@ -31,6 +34,25 @@ describe('splitEqually', () => {
         const s = splitEqually(total, n);
         expect(s.overCents).toBeGreaterThanOrEqual(0);
         expect(s.overCents).toBeLessThan(n);
+      }
+    }
+  });
+  it('matches integer reference arithmetic around exact divisions and the amount cap', () => {
+    for (let people = MIN_PEOPLE; people <= MAX_PEOPLE; people++) {
+      const lastMultiple = MAX_CENTS - (MAX_CENTS % people);
+      const bills = [people, people + 1, lastMultiple - 1, lastMultiple, lastMultiple + 1];
+      bills.push(MAX_CENTS - 1, MAX_CENTS);
+      for (const bill of bills) {
+        if (bill > MAX_CENTS) continue;
+        const total = BigInt(bill);
+        const count = BigInt(people);
+        const share = total / count + (total % count === 0n ? 0n : 1n);
+        const collected = share * count;
+        expect(splitEqually(bill, people), `${bill} cents for ${people} people`).toEqual({
+          shareCents: Number(share),
+          collectedCents: Number(collected),
+          overCents: Number(collected - total),
+        });
       }
     }
   });
