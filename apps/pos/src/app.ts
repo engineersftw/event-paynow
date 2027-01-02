@@ -9,7 +9,7 @@ import {
   renderQrSvg,
 } from '@engineersftw/sg-payment-qr';
 import express, { type Request, type Response } from 'express';
-import { posIcon, posLogo, posPreview } from './brand';
+import { posFont, posIcon, posLogo, posPreview } from './brand';
 import { type CounterReply, counterViewHeader, counterViewVersion } from './counter-view';
 import { photoUpload } from './features';
 import type { IdentityProvider } from './identity';
@@ -66,7 +66,7 @@ const sessionSeconds = 8 * 60 * 60;
 const languageLifetime = 365 * 24 * 60 * 60 * 1000;
 const immutableAssetCache = 'public, max-age=31536000, immutable';
 const pagePolicy =
-  "default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
+  "default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
 const randomToken = () => randomBytes(32).toString('base64url');
 
 const hasCounterView = (response: Response) => response.locals.counterView === true;
@@ -250,7 +250,7 @@ export function createApp(
   app.get(counterScriptPath, (_request, response) => {
     response.set('Cache-Control', immutableAssetCache).type('js').send(counterScript);
   });
-  for (const asset of [posLogo, posIcon, posPreview]) {
+  for (const asset of [posLogo, posIcon, posPreview, posFont]) {
     app.get(asset.path, (_request, response) => {
       response.set('Cache-Control', immutableAssetCache).type(asset.type).send(asset.content);
     });

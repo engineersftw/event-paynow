@@ -35,6 +35,10 @@ If the POS cannot confirm a new sale, select **Retry this sale** to submit the s
 
 Reports can filter by any selected tag. The billed and confirmed totals still cover the entire date range. The CSV matches the filtered rows and appends a `tags` column after `payment_method`. Tagged rows use a JSON array of names and untagged rows leave the cell empty. Existing columns keep their positions.
 
+## Typeface
+
+The interface uses Geist (latin, variable weight), served from `public/geist-latin.woff2` at a content-hashed address with a one-year immutable cache; the page policy allows fonts only from the POS itself. Text needing other scripts, such as Chinese or Tamil, falls back to a system font. Geist is licensed under the SIL Open Font License 1.1; the notice is in `public/geist-LICENSE.txt` and ships with the image. Text uses three weights (400, 500 and 600), spacing is on a 4 px grid, and corners are 8, 12, 16 or 24 px.
+
 ## Payment photos
 
 A shop member can attach one optional photo to a pending or received payment, replace it or remove it from the payment page. JPEG, PNG and WebP files up to 10 MB are accepted; the type is decided from the file's bytes, and HEIC is refused. The photo is private: it is stored in a Cloudflare R2 bucket with no public address, and the POS serves it only to members of the payment's shop at `/payments/<reference>/photo` with `Cache-Control: private, no-store`. Everyone in the shop can see it. Voided payments keep their photo but it can no longer be changed, and **Reset sales** deletes the shop's photos.
